@@ -1,6 +1,5 @@
 import styles from './scale.module.css' with {type: 'css'};
 import html from './scale.module.html';
-import { Synthesizer } from '@tunepad/audio';
 
 export class Scale extends HTMLElement {
 
@@ -21,9 +20,6 @@ export class Scale extends HTMLElement {
     /// group that contains all of the visual elements
     parent : SVGGElement = document.createElementNS("http://www.w3.org/2000/svg", 'g');
 
-    /// synthesizer for note audio
-    private synth : Synthesizer = new Synthesizer;
-    
     /// current state
     static isMajor = true;
     static startNote : number = 0;
@@ -62,7 +58,7 @@ export class Scale extends HTMLElement {
 
         // create grand piano synth
         const patch_url = new URL('/assets/sounds/voices/grand-piano/patch.json', import.meta.url);
-        this.synth = new Synthesizer(patch_url);
+        //this.synth = new Synthesizer(patch_url);
     }
     
     disconnectedCallback() {
@@ -92,7 +88,7 @@ export class Scale extends HTMLElement {
             if (note.classList.contains("last")) playSound = Scale.MIDI[Scale.startNote] + Scale.MINOR[clickedIndex] + 12;
             else playSound = playSound = Scale.MIDI[Scale.startNote] + Scale.MINOR[clickedIndex];
         }
-        this.synth.playNote(playSound);
+        // this.synth.playNote(playSound);
     }
 
     /// add highlight when note hovered

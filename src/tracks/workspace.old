@@ -1,0 +1,733 @@
+/*
+ * TunePad
+ *
+ * Michael S. Horn
+ * Northwestern University
+ * michael-horn@northwestern.edu
+ * Copyright 2022, Michael S. Horn
+ *
+ * This project was funded by the National Science Foundation (grant DRL-1612619).
+ * Any opinions, findings and conclusions or recommendations expressed in this
+ * material are those of the author(s) and do not necessarily reflect the views
+ * of the National Science Foundation (NSF).
+ */
+
+/*
+
+class DAWWorkspace with ClockSubscriber {
+  late DAWRuler ruler;
+
+  List<DAWTrack> tracks = [];
+
+  late Datastore datastore;
+
+  late Element container;
+
+  /// music traces generated from python compile
+  Map<Gadget, Map> traces = {};
+
+  Project project = Project(-1);
+
+  Synthesizer synth = Synthesizer();
+
+  num zoomFactor = 0.5;
+
+  int get bpm => project.bpm;
+
+  PlayClock get clock => project.clock;
+
+  int get beatsPerMeasure => clock.beatsPerMeasure;
+
+  String get key => clock.key;
+
+  int get pixelsPerBeat => (8 + zoomFactor * 100).round();
+
+  int get pixelsPerBar => pixelsPerBeat * beatsPerMeasure;
+
+  int get bars => project.bars;
+
+  int get maxBeats => bars * beatsPerMeasure;
+
+  num get pixelWidth => bars * beatsPerMeasure * pixelsPerBeat;
+
+  num get playhead => clock.beats;
+  set playhead(num ph) {
+    clock.setTime(ph.clamp(0, maxBeats));
+    ruler.reposition();
+  }
+
+  final Dropbook dropbook;
+
+  /// compiler to convert python code into trace objects
+  AudioLoadingService get loader => dropbook.loader;
+  NamespaceManager get namespace => dropbook.namespace;
+  PythonCompiler get compiler => dropbook.compiler;
+
+  /// python boilerplate code passed to the compiler
+  static String? boilerplate;
+  static String? chord_module;
+  static String? constant_module;
+
+  AudioContext? get context => clock.context;
+
+  /// used to refresh audio if necessary
+  int _last_tempo = 90;
+  String _last_meter = '4/4'; // time signature
+  String _last_key = 'C major'; // musical key
+
+  List prevTracks = [];
+
+  DAWWorkspace(this.dropbook, this.datastore) {
+    this.container = querySelector('#daw') ?? DivElement();
+    this.container.id = 'daw';
+
+    datastore.onCreated.listen(onCreated);
+    datastore.onUpdated.listen(onUpdated);
+    datastore.onDeleted.listen(onDeleted);
+
+    this.ruler = DAWRuler(this);
+    ruler.onMove.listen((p) {
+      pause();
+      playhead = p;
+    });
+    ruler.onScrub.listen((delta) {
+      pause();
+      if (context != null) {
+        num duration = 0.2;
+        if (duration > 0) {
+          tracks.forEach((track) {
+            track.scrubAudio(playhead, duration, context!.destination!);
+          });
+        }
+      }
+      playhead += delta;
+    });
+
+    container.querySelector('.add-track-button')?.onClick.listen((e) {
+      if (!dropbook.readonly) {
+        _showTrackSelector();
+      }
+    });
+    document.onMouseDown.listen((e) {
+      //DropdownMenu.closeAllMenus();
+      // lowlightAllClips();
+    });
+
+    querySelector('#zoom-level')?.onMouseDown.listen((e) {
+      zoomStart();
+    });
+    querySelector('#zoom-level')?.onMouseUp.listen((e) {
+      zoomEnd();
+    });
+    querySelector('#zoom-level')?.onInput.listen((e) {
+      zoom();
+    });
+    querySelector('#daw-play-button')?.onClick.listen((e) {
+      play();
+    });
+    querySelector('#daw-pause-button')?.onClick.listen((e) {
+      pause();
+    });
+    querySelector('#daw-stop-button')?.onClick.listen((e) {
+      stop();
+    });
+  }
+
+
+  void onUpdated(DatastoreEvent event) {
+    if (event.target is Project && event.target!.id == project.id) {
+      if (ruler.currentBars != bars) {
+        ruler.onResize();
+        tracks.forEach((t) {
+          t.onResize();
+        });
+      }
+      if (_last_tempo != bpm) {
+        loader.clearAudioCache();
+        tracks.forEach((track) {
+          track.onGadgetUpdate(track.gadget);
+        });
+        _last_tempo = bpm;
+      }
+      if (_last_meter != project.meter) {
+        loader.clearAudioCache();
+        tracks.forEach((track) {
+          track.onGadgetUpdate(track.gadget);
+        });
+        ruler.onResize();
+        tracks.forEach((t) {
+          t.onResize();
+        });
+        _last_meter = project.meter;
+      }
+      if (_last_key != project.key) {
+        loader.clearAudioCache();
+        tracks.forEach((track) {
+          track.onGadgetUpdate(track.gadget);
+        });
+        _last_key = project.key;
+      }
+    } else if (event.target is Gadget && isLoaded) {
+      Gadget gadget = event.target as Gadget;
+      tracks.forEach((track) {
+        if (track.gadget.id == gadget.id) {
+          track.onGadgetUpdate(gadget);
+        }
+      });
+    }
+  }
+
+
+  void onCreated(DatastoreEvent event) async {
+    // gadget added to the project ... create a new track
+    if (event.target is Gadget && isLoaded) {
+      Gadget gadget = event.target as Gadget;
+      if (gadget.isPlayable) {
+        DAWTrack track = DAWTrack(gadget, this, {});
+        addTrack(track);
+        Dialog.message('New track added.');
+      }
+    }
+  }
+
+
+  void onDeleted(DatastoreEvent event) {
+    if (event.target is Gadget) {
+      Gadget gadget = event.target as Gadget;
+      for (DAWTrack track in tracks) {
+        if (track.gadget.id == gadget.id) {
+          track.pause();
+          tracks.remove(track);
+          track.root.remove();
+          autosave();
+          _resizePlayline();
+        }
+      }
+    }
+  }
+
+  bool get isPlaying => (clock.isPlaying(this));
+
+  void play() {
+    if (!isPlaying && context != null) {
+      querySelector('#daw-play-button')?.classes.add('hidden');
+      querySelector('#daw-pause-button')?.classes.remove('hidden');
+      clock.play(this);
+      tracks.forEach((track) {
+        track.play(context!.destination!);
+      });
+      window.animationFrame.then(animate);
+      dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-play-playbook');
+    }
+  }
+
+  void pause() {
+    if (isPlaying) {
+      querySelector('#daw-play-button')?.classes.remove('hidden');
+      querySelector('#daw-pause-button')?.classes.add('hidden');
+      clock.pause(this);
+      tracks.forEach((track) {
+        track.pause();
+      });
+      dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-pause-playbook');
+    }
+  }
+
+  void stop() {
+    pause();
+    querySelector('#daw-play-button')?.classes.remove('hidden');
+    querySelector('#daw-pause-button')?.classes.add('hidden');
+    playhead = 0;
+    container.scrollTo(0, 0);
+    dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-pause-playbook');
+  }
+
+  void animate(num t) {
+    if (isPlaying && context != null) {
+      ruler.reposition();
+      autoscroll();
+      tracks.forEach((track) {
+        track.animate(context!.destination!);
+      });
+      window.animationFrame.then(animate);
+      if (playhead >= maxBeats) {
+        pause();
+        playhead = maxBeats;
+      }
+    }
+  }
+
+  void autoscroll() {
+    var bcr = container.getBoundingClientRect();
+    container.scrollTo(playhead * pixelsPerBeat - bcr.width * 0.5, 0);
+  }
+
+  //------------------------------------------------------------------------
+  // PLAY CLOCK CALLBACKS -- ClockSubscriber Interface
+  //------------------------------------------------------------------------
+  void onTempoChange() {
+    stop();
+  }
+
+  void onTimeSignatureChange() {
+    stop();
+  }
+
+  /// called whenever restart is called by any instrument
+  void onClockReset() {
+    stop();
+  }
+
+  /// called whenever the playhead is manually adjusted on any instrument
+  void onClockTimeChange() {
+    ruler.reposition();
+  }
+
+  void onKeySignatureChange() {}
+
+  DAWTrack? getTrack(Gadget gadget) {
+    for (DAWTrack track in tracks) {
+      if (track.gadget.id == gadget.id) return track;
+    }
+    return null;
+  }
+
+  bool hasTrack(Gadget gadget) {
+    return (getTrack(gadget) != null);
+  }
+
+  void zoomStart() {
+    ruler.onZoomStart();
+    tracks.forEach((t) {
+      t.onZoomStart();
+    });
+  }
+
+  void zoomEnd() {
+    ruler.onZoomEnd();
+    tracks.forEach((t) {
+      t.onZoomEnd();
+    });
+    autosave();
+  }
+
+  void zoom() {
+    var z = querySelector('#zoom-level') as InputElement?;
+    if (z != null) {
+      zoomFactor = toNum(z.value, 5) / 10;
+      ruler.onZoom();
+      tracks.forEach((t) {
+        t.onZoom();
+      });
+    }
+  }
+
+  void autosave() async {
+    if (project.id >= 0) {
+      project.tracks = toJSON();
+      project.settings['daw-zoom-factor'] = zoomFactor;
+
+      //yJS call to sync daw data across clients
+      List trackData = [];
+      for (DAWTrack track in tracks) {
+        trackData.add(track.toJSON());
+      }
+      js.context
+          .callMethod("updatedTracks", [jsonEncode(trackData), datastore.wid]);
+
+      try {
+        await datastore.update(project) as Project;
+      } catch (x) {
+        Dialog.message('Error saving project: $x');
+      }
+      querySelectorAll('.no-tracks')
+          .classes
+          .toggle('hidden', tracks.isNotEmpty);
+    }
+  }
+
+  void autosaveGadget(DAWTrack track) async {
+    Gadget gadget = track.gadget;
+    if (gadget.id >= 0) {
+      try {
+        await datastore.update(gadget);
+      } catch (x) {
+        Dialog.message('Error saving track: $x');
+      }
+    }
+  }
+
+
+  void clear() {
+    stop();
+    tracks.clear();
+    container.querySelector('.daw-tracks-row')?.children.clear();
+  }
+
+  List<Map> toJSON() {
+    List<Map> results = [];
+    tracks.forEach((track) {
+      results.add(track.toJSON());
+    });
+    return results;
+  }
+
+  void fromJSON(List data) {
+    clear();
+    data.forEach((track_data) {
+      var gadget = dropbook.getGadget(track_data['gadget_id'] ?? -1);
+      if (gadget != null) {
+        addTrack(DAWTrack(gadget, this, track_data));
+      }
+    });
+  }
+
+  void load(Project project) async {
+    if (_loading) return;
+    _loading = true;
+
+    Dialog.showLoader();
+    this.project = project;
+    project.clock.addSubscriber(this);
+    _last_tempo = project.bpm;
+    _last_meter = project.meter;
+    _last_key = project.key;
+
+    querySelector('body')?.classes.add('tracks');
+    querySelector('#change-bars')?.classes.remove('hidden');
+    querySelector('.code-transport-buttons')?.classes.add('hidden');
+    querySelector('.daw-transport-buttons')?.classes.remove('hidden');
+
+    try {
+      zoomFactor = toNum(project.settings['daw-zoom-factor'], zoomFactor);
+      (querySelector('#zoom-level') as InputElement?)?.value =
+          '${zoomFactor * 10}';
+      querySelector('.bar-count')?.innerHtml = '${bars} bars';
+
+      ruler.redraw();
+      fromJSON(project.tracks);
+
+      for (var cell in dropbook.cells) {
+        Gadget gadget = cell.gadget;
+        if (gadget.isPlayable && !hasTrack(gadget)) {
+          DAWTrack track = DAWTrack(gadget, this, {});
+          addTrack(track);
+        }
+      }
+      querySelectorAll('.no-tracks')
+          .classes
+          .toggle('hidden', tracks.isNotEmpty);
+    } catch (x) {
+      Dialog.message('Error loading project ${project.id}: $x');
+    } finally {
+      Dialog.hideLoader();
+      _loading = false;
+      _loaded = true;
+    }
+  }
+
+  bool _loading = false;
+  bool _loaded = false;
+
+  void unload() {
+    querySelector('body')?.classes.remove('tracks');
+    querySelector('#change-bars')?.classes.add('hidden');
+    querySelector('.daw-transport-buttons')?.classes.add('hidden');
+    querySelector('.code-transport-buttons')?.classes.remove('hidden');
+    clear();
+    project.clock.removeSubscriber(this);
+    this.project = Project(-1);
+    _loaded = false;
+  }
+
+  bool get isLoaded => _loaded;
+
+  void addTrack(DAWTrack track, [int position = -1]) {
+    var row = container.querySelector('.daw-tracks-row');
+    if (position < 0 || position >= tracks.length) {
+      tracks.add(track);
+      row?.append(track.root);
+    } else {
+      tracks.insert(position, track);
+      row?.children.insert(position, track.root);
+    }
+    for (int i = 0; i < tracks.length; i++) {
+      tracks[i].order = i;
+      tracks[i].root.querySelector('.track-header-wrapper')?.style.zIndex =
+          '${10 + tracks.length - i}';
+    }
+    _resizePlayline();
+
+    track.onEvent.listen((event) {
+      switch (event) {
+        case 'update':
+          autosave();
+          break;
+
+        // adjustments to pan / gain that require a local gadget save
+        case 'update-gadget':
+          autosaveGadget(track);
+          break;
+
+        case 'delete-track':
+          track.hidden = true;
+          _resizePlayline();
+          autosave();
+          dropbook.playbookLog
+              .logEvent(dropbook.project.id, 'daw-delete-track-playbook');
+          break;
+
+        case 'move-up':
+          int pos = max(0, track.order - 1);
+          tracks.remove(track);
+          tracks.insert(pos, track);
+          _reorder();
+          autosave();
+          dropbook.playbookLog
+              .logEvent(dropbook.project.id, 'daw-move-up-track-playbook');
+          break;
+
+        case 'move-down':
+          int pos = min(track.order + 1, tracks.length - 1);
+          tracks.remove(track);
+          tracks.insert(pos, track);
+          _reorder();
+          autosave();
+          dropbook.playbookLog
+              .logEvent(dropbook.project.id, 'daw-move-down-track-playbook');
+          break;
+
+        case 'drag-start':
+          container
+              .querySelector('.daw-tracks-row')
+              ?.children
+              .insert(track.order, track.spacer);
+          break;
+
+        case 'drag-move':
+          var target = _findInsertPoint(track);
+          if (target != null) {
+            tracks.remove(track);
+            tracks.insert(target.order, track);
+            _reorder();
+          }
+          break;
+
+        case 'drag-end':
+          track.spacer.remove();
+          autosave();
+          dropbook.playbookLog
+              .logEvent(dropbook.project.id, 'daw-drag-track-playbook');
+          break;
+
+        case 'solo':
+          tracks.forEach((t) {
+            t.soloMute = !t.solo;
+          });
+          break;
+
+        case 'unsolo':
+          int scount = 0;
+          for (DAWTrack t in tracks) {
+            scount += t.solo ? 1 : 0;
+          }
+          tracks.forEach((t) {
+            t.soloMute = (scount > 0 && !t.solo);
+          });
+          break;
+      }
+    });
+  }
+
+  void requestTrace(Gadget gadget, Function onDone) {
+    CompileRequest request = CompileRequest(gadget.id, namespace);
+    request.code = gadget.idata['python'] ?? '';
+    request.onDone = onDone;
+    compiler.requestCompile(request);
+  }
+
+  void requestAudio(Gadget gadget, Trace trace, int beats, Function onProgress,
+      Function onDone,
+      [bool refresh = false]) async {
+    SynthPatch patch = SynthPatch(gadget.patchId);
+    try {
+      patch = await datastore.retrieve(patch) as SynthPatch;
+    } catch (x) {
+      patch = SynthPatch.piano();
+      print('Error loading synth patch $x');
+    }
+    AudioRenderRequest request = AudioRenderRequest(gadget.id, clock);
+    request.beats = beats;
+    request.trace = trace;
+    request.patch = patch;
+    request.onDone = onDone;
+    request.onProgress = onProgress;
+    if (refresh) loader.clearAudioCacheEntry(request.id);
+    loader.requestAudio(request);
+  }
+
+  void _reorder() {
+    var p = container.querySelector('.daw-tracks-row');
+    p?.children.clear();
+
+    for (int i = 0; i < tracks.length; i++) {
+      tracks[i].order = i;
+      tracks[i].root.querySelector('.track-header-wrapper')?.style.zIndex =
+          '${10 + tracks.length - i}';
+      p?.append(tracks[i].root);
+      if (tracks[i].dragging) {
+        p?.append(tracks[i].spacer);
+      }
+    }
+    _resizePlayline();
+  }
+
+  void _resizePlayline() {
+    var first = null;
+    var last = null;
+    for (DAWTrack track in tracks) {
+      if (track.visible && first == null) first = track;
+      if (track.visible) last = track;
+    }
+    if (first != null && last != null) {
+      var a = first!.root.getBoundingClientRect();
+      var b = last!.root.getBoundingClientRect();
+      container.querySelector('.playline')?.style.height =
+          '${(b.top + b.height) - a.top}px';
+    } else {
+      container.querySelector('.playline')?.style.height = '100px';
+    }
+  }
+
+  DAWTrack? _findInsertPoint(DAWTrack track) {
+    num y = track.root.getBoundingClientRect().top;
+    for (DAWTrack target in tracks) {
+      if (target != track && target.visible) {
+        var bcr = target.root.getBoundingClientRect();
+        num y0 = bcr.top + 5;
+        num y1 = bcr.top + bcr.height;
+        if (y > y0 && y < y1) return target;
+      }
+    }
+    return null;
+  }
+
+  DAWTrack? switchTrack(DAWClip clip, num ty) {
+    for (DAWTrack target in tracks) {
+      if (target.visible) {
+        var bcr = target.root.getBoundingClientRect();
+        if (ty >= bcr.top && ty <= bcr.top + bcr.height) return target;
+      }
+    }
+    return null;
+  }
+
+  void lowlightAllClips() {
+    tracks.forEach((track) {
+      track.lowlightAllClips();
+    });
+  }
+
+  bool _isTrackVisible(Gadget gadget) {
+    for (DAWTrack track in tracks) {
+      if (track.gadget.id == gadget.id) {
+        return track.visible;
+      }
+    }
+    return false;
+  }
+
+  void _showTrackSelector() {
+    var dialog = Dialog.openModal('#cell-selector-template');
+    var list = dialog?.querySelector('.cell-list');
+    int count = 0;
+    for (var cell in dropbook.cells) {
+      Gadget gadget = cell.gadget;
+      if (gadget.isPlayable) {
+        count++;
+        LIElement item = LIElement()
+          ..className = 'cell-item'
+          ..dataset['gadget-id'] = '${gadget.id}';
+        DivElement icon = DivElement()
+          ..className = 'gadget-icon ${gadget.instrument}';
+        DivElement title = DivElement()
+          ..className = 'gadget-title'
+          ..innerHtml = gadget.name;
+        DivElement duration = DivElement()
+          ..className = 'gadget-duration'
+          ..innerHtml = '(${gadget.beats} beats)';
+        InputElement checkbox = InputElement()
+          ..className = 'track-checkbox'
+          ..type = 'checkbox'
+          ..checked = _isTrackVisible(gadget);
+        checkbox.onChange.listen((e) {
+          var track = getTrack(gadget);
+          if (track != null) {
+            track.hidden = !checkbox.checked!;
+            if (track.visible) {
+              if (track.clips.isEmpty) {
+                track.addDefaultClip();
+              }
+              track.onGadgetUpdate(gadget);
+            }
+          }
+          _resizePlayline();
+          autosave();
+        });
+        item.append(icon);
+        item.append(title);
+        item.append(duration);
+        item.append(checkbox);
+        list?.append(item);
+      }
+    }
+    dialog?.querySelector('.dialog-title')?.innerHtml =
+        'Project Cells ($count playable)';
+    dialog?.querySelector('.confirm-button')?.onClick.listen((e) {
+      Dialog.closeAllModals();
+    });
+  }
+
+  Future<GrowableAudioBuffer> exportAudio(
+      {num duration = -1, DAWTrack? singleTrack = null}) async {
+    stop();
+    duration = (duration <= 0) ? (60 / bpm) * bars * beatsPerMeasure : duration;
+    num rate = 44100;
+    int frames = (rate * duration).round();
+
+    OfflineAudioContext oac = OfflineAudioContext(2, frames, rate);
+    DynamicsCompressorNode compressor = DynamicsCompressorNode(oac);
+    compressor.connectNode(oac.destination!);
+
+    singleTrack == null
+        ? Dialog.showProgress("Exporting audio data...")
+        : Dialog.showProgress("Exporting audio data for each track...");
+    Dialog.progressStatus(0);
+
+    // in case we are exporting track by track as separate files
+    if (singleTrack != null) {
+      singleTrack.exportAudio(compressor);
+    } else {
+      tracks.forEach((track) {
+        track.exportAudio(compressor);
+      });
+    }
+
+    // javascript timer tracks oac progress...
+    num stime = oac.currentTime!;
+    Timer.periodic(const Duration(milliseconds: 100), (t) {
+      num elapsed = oac.currentTime! - stime;
+      Dialog.progressStatus(elapsed / duration);
+      if (elapsed >= duration) t.cancel();
+    });
+
+    AudioBuffer recording = await oac.startRendering();
+
+    Dialog.progressStatus(1.0);
+    Dialog.hideProgress();
+
+    return GrowableAudioBuffer.fromBuffer(recording);
+  }
+}
+
+*/
