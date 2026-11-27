@@ -1,0 +1,11 @@
+* {
+    box-sizing: border-box;
+    --track-bg-color: #dee2e9;
+    --track-green: #48b53c;
+    --track-blue: #42b0df;
+    --track-orange: #e67f36;
+    --track-magenta: #dc74ab;
+    --track-yellow: #efba34;
+    --track-red: #ef3455;
+    --track-text-color: #394253;
+}
