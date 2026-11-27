@@ -1,9 +1,10 @@
-import { NoteExplorer } from './note-explorer';
-import { Piano } from '@tunepad/ui';
-import { NoteDoodle } from "./note-doodle";
-import { Scale } from './scale';
+import { TrackWorkspace } from './tracks/workspace';
+import { Track } from './tracks/track';
+import { TrackClip } from './tracks/clip';
+import { TrackMenu, TrackMenuItem } from './tracks/menu';
 
-customElements.define(NoteDoodle.ELEMENT, NoteDoodle);
-customElements.define(Piano.ELEMENT, Piano);
-customElements.define(NoteExplorer.ELEMENT, NoteExplorer);
-customElements.define(Scale.ELEMENT, Scale);
+customElements.define(TrackWorkspace.ELEMENT, TrackWorkspace);
+customElements.define(Track.ELEMENT, Track);
+customElements.define(TrackClip.ELEMENT, TrackClip);
+customElements.define(TrackMenu.ELEMENT, TrackMenu);
+customElements.define(TrackMenuItem.ELEMENT, TrackMenuItem);
