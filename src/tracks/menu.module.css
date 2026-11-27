@@ -1,0 +1,92 @@
+.menu-container {
+  position: relative;
+}
+
+track-menu {
+    position: absolute;
+    background-color: white;
+    border: 1px solid #0001;
+    border-radius: 8px;
+    padding: 8px 0;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    min-width: 200px;
+    box-shadow: 0px 3px 5px #0005;
+    -webkit-touch-callout: none;
+    user-select: none;
+    margin: 0;
+}
+track-menu.hidden { display: none; }
+track-menu:hover { cursor: pointer; }
+track-menu.terminal {
+    max-height: 70vh;
+    overflow-y: auto !important;
+}
+track-menu.open-up {
+  bottom: 30px;
+}
+track-menu-item {
+    line-height: 140%;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: normal;
+    color: #3C4E60;
+    outline: none;
+    border: none;
+    padding: 5px 20px 5px 10px;
+    white-space: nowrap;
+    position: relative;
+    text-align: left;
+}
+track-menu-item:hover { background: rgba(0, 0, 0, 0.15); }
+track-menu-item:active { background: rgba(0, 0, 0, 0.2); }
+track-menu-item.highlight { background: rgba(0, 0, 0, 0.085); }
+track-menu-item.disabled { color: #aaa; }
+track-menu-item.disabled:hover { background-color: transparent; }
+track-menu-item.disabled:active { background-color: transparent; }
+track-menu-item.disabled .icon { opacity: 0.3; }
+track-menu-item.hidden { display: none; }
+track-menu-item > track-menu { left: 98%; top: -10px; }
+
+track-menu-item .icon {
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0 1rem 0 0.1rem;
+    opacity: 1.0;
+}
+track-menu-item .expand {
+  text-align: right;
+  position: relative;
+  left: 5px;
+  font-size: 90%;
+  width: 2em;
+  flex: 1;
+}
+track-menu-item .checkmark {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  display: none;
+}
+track-menu-item[checked="true"] .checkmark {
+  display: block;
+}
+track-menu-item:has(track-menu-item[checked="true"]) {
+  background-color: #0002;
+}
+track-menu-item .name {
+  flex: 1;
+}
+track-menu-item .expand::before {
+  content: "▸";
+  font-size: 17px;
+  color: rgba(0,0,0,0.6);
+  font-weight: 600;
+}
+.menu-separator {
+    border-top: 1px solid #0005;
+    margin: 10px;
+    height: 2px;
+}
