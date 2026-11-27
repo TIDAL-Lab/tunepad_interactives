@@ -1,10 +1,11 @@
 // rollup.config.js
 import typescript from '@rollup/plugin-typescript'
-import {cssModules} from 'rollup-plugin-css-modules'
-import html from 'rollup-plugin-html'
-import serve from 'rollup-plugin-serve'
-import terser from '@rollup/plugin-terser'
 import { nodeResolve } from '@rollup/plugin-node-resolve';
+import css from "rollup-plugin-import-css";
+import { importAsString } from 'rollup-plugin-string-import';
+import json from '@rollup/plugin-json';
+import serve from 'rollup-plugin-serve'
+
 
 export default {
     input: 'src/index.ts',
@@ -13,15 +14,15 @@ export default {
             file : './assets/js/tunepad-interactives.min.js',
             format : 'iife',
             name : 'TunePadInteractives',
-            sourcemap : true,
-            plugins : [terser ()]
+            sourcemap : true
         }
     ],
     plugins: [
-        html({include: ['**/*.module.html', '**/*.svg' ]}),
-        cssModules(),
-        serve('.'),
+        nodeResolve({ extensions: ['.js', '.ts', '.jsx', '.json'] }),
+        css(),
         typescript({ sourceMap: true }),
-        nodeResolve()
+        json(),
+        importAsString({ include: ['**/*.py', '**/*.module.html', '**/*.svg' ] }),
+        serve()
     ]
 };
