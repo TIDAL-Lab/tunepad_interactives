@@ -1,95 +1,401 @@
 /*
  * TunePad Tracks interface
  */
+import html from './clip.module.html';
 import styles from './clip.module.css' with {type: 'css'};
 import cssDefs from './definitions.module.css' with { type: 'css'};
+
+import { Track, WaveformData} from './track';
 import { TrackMenuStyles } from './menu';
-import html from './clip.module.html';
+import { toNum } from './workspace';
+import { showMessageDialog } from './dialogs';
 
-
-const tcell = {
-    name : "My Drums"
-};
-
-const workspace = {
-    maxBeats : 50,
-    pixelsPerBeat : 100
-}
-
-export type TrackClipColor = "blue" | "red" | "green" | "yellow" | "orange" | "magenta";
-const ValidClipColors = [ "blue", "red", "green", "yellow", "orange", "magenta" ];
-
-
-
+/**
+ * TODO:
+ *   * deal with readonly!
+ *   * loading indicator
+ *   * track loading effect
+ *   * generate events from internal user changes
+ *   * draw waveform and midi
+ */
 export class TrackClip extends HTMLElement {
 
-    static observedAttributes = [ "color", "name" ];
+    static observedAttributes = [ "start", "end", "trim", "view" ];
 
     static readonly ELEMENT = "track-clip";
 
-    /// all of the HTML elements for the instrument are contained within a shadow DOM
-    root : ShadowRoot;
+    /** all of the HTML elements for the clip are contained within a shadow DOM */
+    root: ShadowRoot;
 
     /** track that contains this clip */
-    //parent : Track;
+    parent! : Track;  // gets set by the parent track when the clip is created
 
-    /** workspace that contains all tracks */
-    get workspace() { return workspace; } //{ return this.parent.workspace; }
+    /** STATE: start time of this clip in beats */
+    get start(): number { return this.attribToNum('start', 0); }
+    set start(s) { this.setAttribute('start', `${s}`); }
+
+    /** STATE: end time of the clip in beats */
+    get end(): number { return this.attribToNum('end', this.parent.duration); }
+    set end(e) { this.setAttribute('end', `${e}`); }
+
+    /** STATE: left trim of the audio (how many beats to skip at the beginning of the loop) */
+    get trim(): number { return this.attribToNum('trim', 0); }
+    set trim(t) { this.setAttribute('trim', `${t}`); }
+
+    /** STATE: draw waveform or midi or both */
+    get view(): string { return this.attribToStr('view', 'waveform'); }
+
+    canvas: HTMLCanvasElement;
+
 
     /** current zoom level */
-    get pixelsPerBeat() : number { return this.workspace.pixelsPerBeat; }
+    get pixelsPerBeat(): number { return this.parent.pixelsPerBeat; }
 
-    /** start time of this clip in beats */
-    start : number = 0;
+    /** how many beats in a given measure */
+    get beatsPerMeasure(): number { return this.parent.beatsPerMeasure; }
 
-    /** end time of the clip in beats */
-    end : number = 4;
+    /** maximum beats allowed on timeline */
+    get maxBeats(): number { return this.parent.maxBeats; }
 
-    /** left trim of the audio (how many beats to skip at the beginning of the loop) */
-    trim : number = 0;
-
-    /** duration of one looped segment in beats (alsigns with nearest meaure) */
-    get beats() : number { return 4; } //return this.parent.beats; 
+    /** duration of one looped segment in beats (aligns with nearest measure) */
+    get beats(): number { return this.parent.duration; }
 
     /** length of this clip in beats (has to be at least 0.25 beats) */
-    get duration() : number { return Math.max(0.25, this.end - this.start); }
+    get duration(): number { return Math.max(0.25, this.end - this.start); }
+
+    /** length of this clip in bars (measures) */
+    get durationMeasures(): number { return this.duration / this.beatsPerMeasure; }
 
     /** how many repeated bars (including partial loops) are visible? */
-    get loops() : number { return Math.ceil(this.duration / this.beats) + 1; }
+    get loops(): number { return Math.ceil(this.duration / this.beats) + 1; }
 
     /** duration of the clip as a string */
-    get durationString() : string { return this.formatBeats(this.quantize(this.duration)); }
+    get durationString(): string { return this.formatBeats(this.quantize(this.duration)); }
 
     /** start time of clip as a string */
-    get startString() : string { return this.formatBeats(this.quantize(this.start)); }
+    get startString(): string { return this.formatBeats(this.quantize(this.start)); }
 
     /** left trim of the clip as string */
-    get trimString() : string { return this.formatBeats(this.quantize(this.trim)); }
+    get trimString(): string { return this.formatBeats(this.quantize(this.trim)); }
 
     /** width on screen (px), clamped to the maximum width of the workspace **/
-    get width() : number { return Math.min(this.workspace.maxBeats * this.pixelsPerBeat, this.pixelsPerBeat * this.duration); }
+    get width(): number { return Math.min(this.maxBeats * this.pixelsPerBeat, this.pixelsPerBeat * this.duration); }
 
     /** clip's screen coordinates (can change based on start time and zoom level) */
-    get x() : number { return this.start * this.pixelsPerBeat; }
-
-    /** quantize to nearest quarter beat */
-    quantize(beats : number) : number { return Math.round(this.beats * 4) / 4; }
-
-    /** TunePad cell for this clip */
-    get cell() { return tcell; } //this.parent.cell; }
+    get x(): number { return this.start * this.pixelsPerBeat; }
 
     /** clip name (from tunepad-cell) */
-    get name() : string { return this.cell.name; }
+    get name(): string { return this.parent.name; }
 
-    container : HTMLDivElement;
 
-    /** clip color (blue, red, green, yellow, orange, magenta) */
-    get color() : TrackClipColor {
-        if (this.hasAttribute('color')) return this.getAttribute('color') as TrackClipColor;
-        return 'green';
+
+    constructor() {
+        super();
+        this.root = this.attachShadow({ mode: 'open' });
+        this.root.adoptedStyleSheets.push(cssDefs, styles, TrackMenuStyles);
+        this.root.innerHTML = html;
+        this.canvas = this.root.querySelector('.daw-clip-data canvas') as HTMLCanvasElement;
     }
 
-    formatBeats(n : number) : string {
+
+    connectedCallback() {
+        let resizeL = false;
+        let resizeR = false;
+        let dragging = false;
+        let lastX = 0;
+
+        this.redraw();
+
+        this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
+            const action = (e as CustomEvent).detail.action;
+            console.log(action);
+            switch (action) {
+                case 'copy-clip': return this.copy();
+                case 'delete-clip': return this.delete();
+                case 'show-midi': break;
+                case 'show-waveform': break;
+                case 'split-clip': return this.split();
+                case 'fill-left': return this.fillLeft();
+                case 'fill-right': return this.fillRight();
+                case 'fill-full': return this.fillFull();
+                case 'download-mp3': break;
+                case 'download-wav': break;
+            }
+        });
+
+
+        const clip = this.root.querySelector('.daw-clip') as HTMLDivElement;
+        clip.ondragstart = (event) => { return; };
+
+        // user clicks anywhere on clip
+        clip.addEventListener("pointerdown", (e) => {
+            lastX = e.clientX;
+            dragging = true;
+            e.stopImmediatePropagation();
+        });
+
+        // user clicks on left resize control point
+        this.root.querySelector('.control-point.left')?.addEventListener("pointerdown", e => {
+            resizeL = true;
+            lastX = (e as PointerEvent).clientX;
+            e.stopImmediatePropagation();
+            this.root.querySelector('.left-trim-info')?.classList.add('visible');
+        }, true);
+
+        // user clicks on right resize control point
+        this.root.querySelector('.control-point.right')?.addEventListener("pointerdown", e => {
+            resizeR = true;
+            lastX = (e as PointerEvent).clientX;
+            e.stopImmediatePropagation();
+            this.root.querySelector('.right-trim-info')?.classList.add('visible');
+        }, true);
+
+        // user drags
+        document.querySelector("body")?.addEventListener("pointermove", e => {
+            // prevent scroll on iOS
+            e.preventDefault();
+            (e.target as HTMLElement).style.touchAction = "none";
+
+            if (dragging || resizeL || resizeR) {
+                let deltaX = ((e as PointerEvent).clientX - lastX) / this.pixelsPerBeat;
+    
+                if (dragging) {
+                    this.root.querySelector('.position-info')?.classList.add('visible');
+                    let limL = this.parent.getLeftStop(this);
+                    let limR = this.parent.getRightStop(this);
+                    if (deltaX < 0) {
+                        deltaX = Math.max(limL, this.start + deltaX) - this.start;
+                    } else {
+                        deltaX = Math.min(limR, this.end + deltaX) - this.end;
+                    }
+                    this.start += deltaX;
+                    this.end += deltaX;
+                } else if (resizeL) {
+                    let lim = this.parent.getLeftStop(this);
+                    this.start = Math.max(lim, Math.min(this.start + deltaX, this.end - 0.25));
+                    this.trim += deltaX;
+                    if (this.beats > 0) {
+                        while (this.trim < 0) this.trim += this.beats;
+                        while (this.trim > this.beats) this.trim -= this.beats;
+                    }
+                } else if (resizeR) {
+                    let lim = this.parent.getRightStop(this);
+                    this.end = Math.min(lim, Math.max(this.end + deltaX, this.start + 0.25));
+                }
+                lastX = e.clientX;
+                this.redraw();
+            }
+        }, true);
+
+        // user releases mouse
+        document.querySelector("body")?.addEventListener("pointerup", e => {
+            (e.target as HTMLElement).style.removeProperty("touch-action");
+
+            if (dragging || resizeL || resizeR) {
+                this.parent.onClipUpdate(this);
+                this.trim = this.quantize(this.trim);
+                this.start = this.quantize(this.start);
+                this.end = this.quantize(this.end);
+                this.redraw();
+            }
+            dragging = false;
+            resizeL = false;
+            resizeR = false;
+
+            this.root.querySelector('.position-info')?.classList.remove('visible');
+            this.root.querySelector('.left-trim-info')?.classList.remove('visible');
+            this.root.querySelector('.right-trim-info')?.classList.remove('visible');
+        }, true);
+    }
+
+    disconnectedCallback() { }
+
+    attributeChangedCallback(name: string, oldValue: string, newValue: string) {
+        if (newValue === oldValue) {
+            return;
+        } else {
+            this.redraw();
+        }
+    }
+
+    private setName(name: string) {
+        this.setHTML(name, '.clip-name');
+    }
+
+    private setHTML(value: string, selector: string) {
+        const el = this.root.querySelector(selector);
+        if (el) el.innerHTML = value;
+    }
+
+
+
+    redraw() {
+        const clip = this.root.querySelector('.daw-clip') as HTMLDivElement;
+        clip.style.left = `${this.x}px`;
+        clip.style.width = `${this.width}px`;
+        clip.setAttribute('color', this.parent.color);
+        this.setHTML(`start: ${this.startString} beats`, '.position-info');
+        this.setHTML(`trim: ${this.trimString} beats`, '.left-trim-info');
+        this.setHTML(`duration: ${this.durationString} beats`, '.right-trim-info');
+        this.setName(this.name);
+        const bcr = this.root.querySelector('.daw-clip-data')?.getBoundingClientRect();
+        if (bcr) {
+            const ctx = this.canvas.getContext('2d')!;
+
+            // mark the clip as narrow if needed
+            clip.classList.toggle('narrow', bcr.width < 35);
+
+            const w = Math.round(this.width) - 4;
+            const h = Math.round(bcr.height);
+
+            this.canvas.width = w;
+            this.canvas.height = h;
+            ctx.clearRect(0, 0, w, h);
+            ctx.fillStyle = '#fffc';
+
+            ctx.strokeStyle = '#fff8';
+            ctx.beginPath();
+            ctx.moveTo(0, h/2);
+            ctx.lineTo(w, h/2);
+            ctx.stroke();
+
+            
+            // draw vertical bars for each measure and a horizontal midline
+            for (let bar = 0; bar <= this.durationMeasures + 1; bar++) {
+                ctx.beginPath();
+                const x = Math.round((bar * this.beatsPerMeasure - this.trim) * this.pixelsPerBeat) - 1.5;
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, this.canvas.height!);
+                const loop = bar * this.beatsPerMeasure % this.beats === 0;
+                ctx.strokeStyle = loop? '#fff' : '#fff8';
+                ctx.stroke();
+            }
+
+            // draw the waveform
+            if (this.parent.waveform) {
+                let startX = this.pixelsPerBeat * this.trim * -1;
+                for (let loop = 0; loop < this.loops; loop++) {
+                    this.parent.waveform.draw(ctx, startX, h / 2, this.parent.pixelsPerSec, h * 0.85);
+                    startX += this.beats * this.pixelsPerBeat;
+                }
+            }
+            (this.view === "waveform") ? this._redrawWaveform() : this._redrawMidi();
+        }
+    }
+
+    private _redrawMidi() {
+        /*
+        int w = canvas.width!;
+        int m = 6;
+        int h = canvas.height!;
+
+        // compute dynamic range
+        num minNote = 127, maxNote = 0;
+            for (TraceEvent evt in trace.trace) {
+                if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
+                    minNote = min(minNote, evt.note.note);
+                    maxNote = max(maxNote, evt.note.note);
+                }
+            }
+        int range = (((maxNote - minNote) / 12).ceil() * 12).clamp(12, 36);
+
+        int nh = ((h - m * 2) / range).ceil();
+
+        for (int loop = 0; loop < loops; loop++) {
+            for (TraceEvent evt in trace.trace) {
+                if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
+        num beat = evt.time - trim + loop * beats;
+        num nx = (beat * pixelsPerBeat).round();
+                    if (nx < w) {
+            num nw = (evt.note.duration * pixelsPerBeat).round();
+            num ny = (h - m - (evt.note.note % range) * nh);
+                        ctx.fillRect(nx, ny, nw - 1, nh - 1);
+                    }
+                }
+            }
+        }
+        */
+    }
+
+    private _redrawWaveform() {
+        /*
+        int w = canvas.width!;
+        int h = canvas.height!;
+
+        for (int loop = 0; loop < loops; loop++) {
+            num lx = (loop * beats - trim) * pixelsPerBeat;
+            ctx.beginPath();
+            ctx.moveTo(lx, h / 2);
+            for (int i = 0; i < waveform.length; i++) {
+                if (lx + i < w) {
+                    ctx.lineTo(lx + i, h / 2 + waveform[i][1] * h / 2);
+                }
+            }
+            for (int i = waveform.length - 1; i >= 0; i--) {
+                if (lx + i < w) {
+                    ctx.lineTo(lx + i, h / 2 + waveform[i][0] * h / 2);
+                }
+            }
+            ctx.closePath();
+            ctx.fill();
+        }
+        */
+    }
+
+    private split() {
+        const ph = this.quantize(this.parent.playhead);
+        if (ph >= this.start + 0.25 && ph <= this.end - 0.25) {
+            const copy = this.parent.copyClip(this);
+            copy.start = ph;
+            copy.trim = ((ph - this.start) % this.beats) + this.trim;
+            this.end = ph;
+            this.emitUpdate('split');
+        } else {
+            showMessageDialog('Playhead not in range.');
+        }
+    }
+
+    private copy() {
+        const dup = this.parent.copyClip(this);
+        dup.start += 1;
+        dup.end += 1;
+        this.emitUpdate('copy');
+    }
+
+    private delete() {
+        this.remove();
+        this.emitUpdate('delete');
+    }
+
+    private fillLeft() {
+        this.trim = 0;
+        this.start = this.parent.getLeftStop(this);
+        this.redraw();
+        this.emitUpdate('fill-left');
+    }
+
+    private fillRight() {
+        this.end = this.parent.getRightStop(this);
+        this.redraw();
+        this.emitUpdate('fill-right');
+    }
+
+    private fillFull() {
+        this.start = this.parent.getLeftStop(this);
+        this.end = this.parent.getRightStop(this);
+        this.redraw();
+        this.emitUpdate('fill-full');
+    }
+
+    private emitUpdate(action : string, value : any = null) {
+        this.dispatchEvent(new CustomEvent("update", {
+            bubbles: false,
+            composed: true,
+            detail: { action, value }
+        }));
+    }
+
+    private formatBeats(n: number): string {
         const s = this.quantize(n).toFixed(2);
         if (s.endsWith('.00')) {
             return s.substring(0, s.length - 3);
@@ -100,45 +406,29 @@ export class TrackClip extends HTMLElement {
         }
     }
 
-    constructor() {
-        super();
-        this.root = this.attachShadow({ mode: 'open' });
-        this.root.adoptedStyleSheets.push(cssDefs, styles, TrackMenuStyles);
-        this.root.innerHTML = html;
-        this.container = this.root.querySelector('container') as HTMLDivElement;
+    /** quantize to nearest 16th beat */
+    private quantize(beats: number): number {
+        return Math.round(beats * 16) / 16;
     }
 
 
-    connectedCallback() { }
-
-    disconnectedCallback() { }
-
-    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
-        if (newValue === oldValue) {
-            return;
-        }
-        else if (name === 'color') {
-            this.setColor(newValue);
-        }
-        else if (name === 'name') {
-            this.setName(newValue);
+    private attribToNum(attrib : string, defValue : number) {
+        if (this.hasAttribute(attrib)) {
+            return toNum(this.getAttribute(attrib), defValue);
+        } else {
+            return defValue;
         }
     }
 
-    private setColor(c : string) {
-        if (c === this.color) return;
-        if (c in ValidClipColors) this.setAttribute('color', c);
-    }
-
-    private setName(name : string) {
-        this.setHTML(name, '.clip-name');
-    }
-
-    private setHTML(value : string, selector : string) {
-        const el = this.root.querySelector(selector);
-        if (el) el.innerHTML = value;
+    private attribToStr(attrib : string, defValue : string) : string {
+        return this.hasAttribute(attrib) ? `${this.getAttribute(attrib)}` : defValue;
     }
 }
+
+
+
+
+
 
 /*
 
@@ -157,34 +447,6 @@ export class TrackClip extends HTMLElement {
   /// has audio been rendered yet?
   bool get isLoaded => parent.isLoaded;
 
-  /// draw waveform or midi?
-  bool _drawWaveform = false;
-
-  /// loops of audio cued up so far (so that we can stop them on pause)
-  Map<int, AudioBufferSourceNode> _queued = {};
-
-  /// was this clip automatically added
-  bool _uninit = false;
-
-  DAWClip(this.parent, Map json) {
-    this.start = toNum(json['start'], start);
-    this.end = toNum(json['end'], end);
-    this.trim = toNum(json['trim'], trim);
-    this.color =
-        toStr(json['color'], DAWTrack.instrumentToColor(gadget.instrument));
-    this._drawWaveform = (json['waveform'] == true);
-    _uninit = json.isEmpty;
-    _init();
-  }
-
-  DAWClip.fromClip(DAWClip other, this.parent) {
-    this.start = other.start;
-    this.end = other.end;
-    this.trim = other.trim;
-    this.color = other.color;
-    this._drawWaveform = other._drawWaveform;
-    _init();
-  }
 
   void play(AudioNode dest) {
     _cueAudio(dest);
@@ -304,203 +566,6 @@ export class TrackClip extends HTMLElement {
 
   AudioBufferSourceNode? _scrubber;
 
-  void _init() {
-    //---------------------------------------------------
-    // Instantiate HTML from template
-    //---------------------------------------------------
-    var template = (querySelector('#clip-template') as TemplateElement?);
-    var frag = (template?.content?.clone(true) as DocumentFragment?);
-    var el = frag?.querySelector('.daw-clip');
-    if (el is DivElement) this.root = el;
-
-    //---------------------------------------------------
-    // position on the timeline
-    //---------------------------------------------------
-    root.style.left = '${x}px';
-    root.style.width = '${width}px';
-    root.querySelector('.daw-clip-data')?.append(canvas);
-    root.querySelector('.daw-clip-name')?.innerHtml = name;
-    color = color;
-
-    //---------------------------------------------------
-    // rig up context menu
-    //---------------------------------------------------
-    DropdownMenu.arm(root.querySelector('.daw-clip-menu-container'), (m) {
-      if (!workspace.dropbook.readonly) {
-        String command = m.dataset['command'] ?? '';
-        switch (command) {
-          case 'copy-clip':
-            _copy();
-            break;
-          case 'delete-clip':
-            _delete();
-            break;
-          case 'show-midi':
-            _showMIDI();
-            break;
-          case 'show-wave':
-            _showWaveform();
-            break;
-          case 'split-clip':
-            _split();
-            break;
-          case 'fill-left':
-            _fillLeft();
-            break;
-          case 'fill-right':
-            _fillRight();
-            break;
-          case 'fill-full':
-            _fillFull();
-            break;
-          case 'download-mp3':
-            _downloadMP3();
-            break;
-          case 'download-wav':
-            _downloadWAV();
-            break;
-        }
-
-        if (command.startsWith('color-')) {
-          color = command.substring(6);
-          parent.onClipUpdate(this);
-        }
-      }
-    },
-        // on open function to adjust menu position
-        (m) {
-      var rect = m.getBoundingClientRect();
-      m.style.left = (rect.left < 500) ? '0' : 'unset';
-      m.style.right = (rect.left < 500) ? 'unset' : '0';
-    });
-
-    if (_drawWaveform) {
-      root
-          .querySelector('.menu-item[data-command="show-wave"] i.fas')
-          ?.classes
-          .add('fa-check');
-      root
-          .querySelector('.menu-item[data-command="show-midi"] i.fas')
-          ?.classes
-          .remove('fa-check');
-    } else {
-      root
-          .querySelector('.menu-item[data-command="show-wave"] i.fas')
-          ?.classes
-          .remove('fa-check');
-      root
-          .querySelector('.menu-item[data-command="show-midi"] i.fas')
-          ?.classes
-          .add('fa-check');
-    }
-
-    //---------------------------------------------------
-    // move and resize targets | if dropbook not readonly
-    //---------------------------------------------------
-    if (!workspace.dropbook.readonly) {
-      bool dragging = false, resizeL = false, resizeR = false;
-      num lastX = 0;
-
-      root.onDragStart.listen((event) {
-        return;
-      });
-
-      // user clicks anywhere on clip
-      root.addEventListener("pointerdown", (e) {
-        workspace.lowlightAllClips();
-        lastX = (e as PointerEvent).client.x;
-        dragging = true;
-        e.stopImmediatePropagation();
-        // DropdownMenu.closeAllMenus();
-        highlight();
-      });
-
-      // user clicks on left resize control point
-      root.querySelector('.control-point.left')?.addEventListener("pointerdown",
-          (e) {
-        resizeL = true;
-        lastX = (e as PointerEvent).client.x;
-        e.stopImmediatePropagation();
-        root.querySelector('.left-trim-info')?.classes.add('visible');
-      }, true);
-
-      // user clicks on right resize control point
-      root
-          .querySelector('.control-point.right')
-          ?.addEventListener("pointerdown", (e) {
-        resizeR = true;
-        lastX = (e as PointerEvent).client.x;
-        e.stopImmediatePropagation();
-        root.querySelector('.right-trim-info')?.classes.add('visible');
-      }, true);
-
-      // user drags
-      querySelector("body")?.addEventListener("pointermove", (e) {
-        // prevent scroll on iOS
-        e.preventDefault();
-        (e.target as Element).style.touchAction = "none";
-
-        if (dragging || resizeL || resizeR) {
-          num deltaX = ((e as PointerEvent).client.x - lastX) / pixelsPerBeat;
-
-          if (dragging) {
-            root.querySelector('.position-info')?.classes.add('visible');
-            num limL = parent.getLeftStop(this);
-            num limR = parent.getRightStop(this);
-            if (deltaX < 0) {
-              deltaX = max(limL, start + deltaX) - start;
-            } else {
-              deltaX = min(limR, end + deltaX) - end;
-            }
-            start += deltaX;
-            end += deltaX;
-            //parent.switchTrack(this, e.client.y);
-          } else if (resizeL) {
-            num lim = parent.getLeftStop(this);
-            start = max(lim, min(start + deltaX, end - 0.25));
-            trim += deltaX;
-            if (beats > 0) {
-              while (trim < 0) trim += beats;
-              while (trim > beats) trim -= beats;
-            }
-          } else if (resizeR) {
-            num lim = parent.getRightStop(this);
-            end = min(lim, max(end + deltaX, start + 0.25));
-          }
-          lastX = e.client.x;
-
-          redraw();
-        }
-      }, true);
-
-      // user releases mouse
-      querySelector("body")?.addEventListener("pointerup", (e) {
-        (e.target as Element).style.removeProperty("touch-action");
-
-        if (dragging || resizeL || resizeR) {
-          parent.onClipUpdate(this);
-          trim = quantize(trim);
-          start = quantize(start);
-          end = quantize(end);
-          redraw();
-        }
-        dragging = false;
-        resizeL = false;
-        resizeR = false;
-
-        root.querySelector('.position-info')?.classes.remove('visible');
-        root.querySelector('.left-trim-info')?.classes.remove('visible');
-        root.querySelector('.right-trim-info')?.classes.remove('visible');
-      }, true);
-
-      root
-          .querySelector('.daw-clip-menu-container')
-          ?.addEventListener("pointerdown", (e) {
-        workspace.lowlightAllClips();
-        highlight();
-      }, true);
-    }
-  }
 
   void _showMIDI() {
     root
@@ -530,196 +595,12 @@ export class TrackClip extends HTMLElement {
     redraw();
   }
 
-  void _split() {
-    num ph = quantize(workspace.playhead);
-    if (ph >= start + 0.25 && ph <= end - 0.25) {
-      var copy = DAWClip.fromClip(this, parent);
-      copy.end = ph;
-      start = ph;
-      workspace.lowlightAllClips();
-      parent.addClip(copy);
-      redraw();
-      copy.redraw();
-      parent.onClipUpdate(this);
-    } else {
-      Dialog.message('Playhead not in range.');
-    }
-  }
-
-  void _copy() {
-    var copy = DAWClip.fromClip(this, parent);
-    copy.start += 1;
-    copy.end += 1;
-    workspace.lowlightAllClips();
-    parent.addClip(copy);
-    copy.redraw();
-    parent.onClipUpdate(this);
-  }
-
-  void _delete() {
-    root.remove();
-    parent.deleteClip(this);
-    parent.onClipUpdate(this);
-  }
-
-  void _fillLeft() {
-    num lim = parent.getLeftStop(this);
-    start = lim;
-    redraw();
-    parent.onClipUpdate(this);
-  }
-
-  void _fillRight() {
-    num lim = parent.getRightStop(this);
-    end = lim;
-    redraw();
-    parent.onClipUpdate(this);
-  }
-
-  void _fillFull() {
-    _fillLeft();
-    _fillRight();
-  }
-
   void _downloadMP3() {
     buffer.downloadMP3('$name.mp3');
   }
 
   void _downloadWAV() {
     buffer.downloadWAV('$name.wav');
-  }
-
-  bool get isHighlighted => root.classes.contains('highlight');
-  bool get isNotHighlighted => !isHighlighted;
-
-  void highlight() => _setHighlight(true);
-  void lowlight() => _setHighlight(false);
-
-  void _setHighlight(bool h) {
-    if (h && isNotHighlighted) {
-      root.classes.add('highlight');
-      redraw();
-    } else if (!h && isHighlighted) {
-      root.classes.remove('highlight');
-      redraw();
-    }
-  }
-
-  void reshape() {
-    if (_uninit) {
-      end = beats;
-      _uninit = false;
-    }
-    redraw();
-  }
-
-  void redraw() {
-    root.style.left = '${x}px';
-    root.style.width = '${width}px';
-    root.querySelector('.position-info')?.innerHtml =
-        'start: $startString beats';
-    root.querySelector('.left-trim-info')?.innerHtml =
-        'trim: $trimString beats';
-    root.querySelector('.right-trim-info')?.innerHtml =
-        'duration: $durationString beats';
-    var bcr = root.querySelector('.daw-clip-data')?.getBoundingClientRect();
-    if (bcr != null) {
-      root.classes.toggle('narrow', bcr.width < 35);
-
-      canvas.width = width.round() - 4;
-      canvas.height = bcr.height.round();
-      ctx.clearRect(0, 0, canvas.width!, canvas.height!);
-      ctx.strokeStyle = isHighlighted ? '#fff7' : '#0006';
-      ctx.fillStyle = isHighlighted ? 'white' : '#0006';
-
-      for (int loop = 1; loop < loops; loop++) {
-        if (loop > 0) {
-          ctx.beginPath();
-          ctx.moveTo(((loop * beats - trim) * pixelsPerBeat).round() - 1.5, 0);
-          ctx.lineTo(((loop * beats - trim) * pixelsPerBeat).round() - 1.5,
-              canvas.height!);
-          ctx.stroke();
-        }
-      }
-      (_drawWaveform && waveform.isNotEmpty)
-          ? _redrawWaveform()
-          : _redrawMidi();
-    }
-  }
-
-  void _redrawMidi() {
-    int w = canvas.width!;
-    int m = 6;
-    int h = canvas.height!;
-
-    // compute dynamic range
-    num minNote = 127, maxNote = 0;
-    for (TraceEvent evt in trace.trace) {
-      if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
-        minNote = min(minNote, evt.note.note);
-        maxNote = max(maxNote, evt.note.note);
-      }
-    }
-    int range = (((maxNote - minNote) / 12).ceil() * 12).clamp(12, 36);
-
-    int nh = ((h - m * 2) / range).ceil();
-
-    for (int loop = 0; loop < loops; loop++) {
-      for (TraceEvent evt in trace.trace) {
-        if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
-          num beat = evt.time - trim + loop * beats;
-          num nx = (beat * pixelsPerBeat).round();
-          if (nx < w) {
-            num nw = (evt.note.duration * pixelsPerBeat).round();
-            num ny = (h - m - (evt.note.note % range) * nh);
-            ctx.fillRect(nx, ny, nw - 1, nh - 1);
-          }
-        }
-      }
-    }
-  }
-
-  void _redrawWaveform() {
-    int w = canvas.width!;
-    int h = canvas.height!;
-
-    for (int loop = 0; loop < loops; loop++) {
-      num lx = (loop * beats - trim) * pixelsPerBeat;
-      ctx.beginPath();
-      ctx.moveTo(lx, h / 2);
-      for (int i = 0; i < waveform.length; i++) {
-        if (lx + i < w) {
-          ctx.lineTo(lx + i, h / 2 + waveform[i][1] * h / 2);
-        }
-      }
-      for (int i = waveform.length - 1; i >= 0; i--) {
-        if (lx + i < w) {
-          ctx.lineTo(lx + i, h / 2 + waveform[i][0] * h / 2);
-        }
-      }
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  Map toJSON() {
-    return {
-      'start': start,
-      'end': end,
-      'beats': beats,
-      'trim': trim,
-      'color': color,
-      'waveform': _drawWaveform
-    };
-  }
-
-  void fromJSON(Map json) {
-    this.start = toNum(json['start'], start);
-    this.end = toNum(json['end'], end);
-    this.trim = toNum(json['trim'], trim);
-    this.color =
-        toStr(json['color'], DAWTrack.instrumentToColor(gadget.instrument));
-    this._drawWaveform = (json['waveform'] == true);
   }
 
 }
