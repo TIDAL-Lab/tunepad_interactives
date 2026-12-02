@@ -16,7 +16,7 @@
     display: flex;
     /* width: fit-content; */
     width: 100%;
-    height: 8em;
+    height: 5em;
     padding: 0.5em 14em 0.5em 0em;
 }
 
@@ -167,11 +167,18 @@
     background-color: transparent;
 }
 
-.daw-track.loading .track-timeline {
-    opacity: 0.3;
+:host(.loading) .track-timeline {
+    background: linear-gradient(110deg, #ccc 20%, var(--track-bg-color) 50%, #ccc 80%);
+    background-size: 200% 100%;
+    animation: strobe-sweep 1.2s ease-in-out infinite;
     pointer-events: none;
     user-select: none;
 }
+@keyframes strobe-sweep {
+  0% { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
+}
+
 
 .daw-track .track-loader {
     display: none;
@@ -179,7 +186,7 @@
     user-select: none;
 }
 
-.daw-track.loading .track-loader {
+:host(.loading) .daw-track .track-loader {
     position: absolute;
     color: rgba(0, 0, 0, 0.8);
     display: block;
