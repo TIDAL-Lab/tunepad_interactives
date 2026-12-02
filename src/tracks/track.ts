@@ -4,13 +4,89 @@
 import styles from './track.module.css' with { type: 'css' };
 import html from './track.module.html';
 
+import { TrackClip } from './clip';
+
+export type TrackColor = "blue" | "red" | "green" | "yellow" | "orange" | "magenta";
+export const ValidColors = [ "blue", "red", "green", "yellow", "orange", "magenta" ];
+
+
+interface TunePadCell {
+    uuid : string;
+    name : string;
+    instrument : string;
+    duration : number;
+    durationMeasures : number;
+    beatsPerMeasure : number;
+    bpm : number;
+    beatsPerSec : number;
+    secsPerBeat : number;
+    generateWaveform(increment : number, progress : () => void) : Promise<any>;
+}
+
+export interface WaveformData {
+
+    get waveRate() : number;
+
+    get isEmpty() : boolean;
+
+    // length of the waveform in seconds
+    get duration() : number;
+
+    // number of wave samples (segments)
+    get samples() : number;
+
+    get wavepath() : SVGPathElement;
+
+    draw(ctx: CanvasRenderingContext2D, startX: number, centerY: number, pixelsPerSec: number, height: number) : void;
+}
+
+
+const workspace = {
+    maxBeats: 50,
+    playhead: 4,
+    pixelsPerBeat: 50,
+}
+
+
 export class Track extends HTMLElement {
     
     static readonly ELEMENT = "track-track";
 
     static observedAttributes = [ ];
 
+    private cell! : TunePadCell;  // TunePadCell
+
+    private workspace = workspace;
+
     private root : ShadowRoot;
+
+    get uuid() : string { return this.cell.uuid; }
+
+    get name() : string { return this.cell.name; }
+
+    get bpm() : number { return this.cell.bpm; }
+
+    get pixelsPerSec() : number { return this.pixelsPerBeat * this.cell.beatsPerSec; }
+
+    get duration() : number { return this.cell.duration; }
+
+    get durationMeasures() : number { return this.cell.durationMeasures; }
+
+    get beatsPerMeasure() : number { return this.cell.beatsPerMeasure; }  /// how many beats in each measure
+
+    get color() : TrackColor { return this.instrumentToColor(this.cell.instrument); }
+
+    /** current zoom level */
+    get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
+
+    /** maximum beats allowed on timeline */
+    get maxBeats(): number { return this.workspace.maxBeats; }
+
+    /** current position of playhead */
+    get playhead(): number { return this.workspace.playhead; }
+
+    /** waveform data for visualization */
+    waveform? : WaveformData;
 
 
     constructor() {
@@ -20,26 +96,80 @@ export class Track extends HTMLElement {
         this.root.innerHTML = html;
     }
 
-    async connectedCallback() {
-        const clip = document.createElement('track-clip');
-        this.root.querySelector('.track-timeline')?.append(clip);
 
-        const uuid = `${this.getAttribute('uuid')}`;
+    async connectedCallback() {
+        this.showLoader('Loading...');
 
         await this.waitForWindowLoad();
 
-        const cell = document.querySelector(`tunepad-cell[uuid="${uuid}"]`);
-        if (cell) {
-            //cell.getAttributeNames().forEach(name => console.log(name));
-            console.log((cell as any).instrument);
-            clip.setAttribute('name', `${cell.getAttribute('name')}`);
-        }
+        // the grand cast :) -- don't worry! this should always work because the track only gets
+        // created from a corresponding tunepad-cell element
+        this.cell = (document.querySelector(`tunepad-cell[uuid="${this.getAttribute('uuid')}"]`) as unknown) as TunePadCell;
+
+        // create a default track-clip
+        // eventually only do this once when the cell is created?
+        (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
+            this.hideLoader();
+            this.addClip();
+        }, { once: true });
+
+
+        (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
+            this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
+            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+        });
+
+        (this.cell as unknown as HTMLElement).addEventListener('update', e => {
+            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+        });
     }
 
     disconnectedCallback() { }
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {  }
 
+
+    getLeftStop(clip : TrackClip) { 
+        let lim = 0;
+        const clips = this.root.querySelectorAll('track-clip');
+        for (const c of clips) {
+            if (c !== clip && (c as TrackClip).end <= clip.start) {
+                lim = Math.max(lim, (c as TrackClip).end);
+            }
+        }
+        return lim;
+    }
+
+    getRightStop(clip : TrackClip) {
+        let lim = this.workspace.maxBeats;
+        const clips = this.root.querySelectorAll('track-clip');
+        for (const c of clips) {
+            if (c !== clip && (c as TrackClip).start >= clip.end) {
+                lim = Math.min(lim, (c as TrackClip).start);
+            }
+        }
+        return lim;
+    }
+
+    onClipUpdate(clip : TrackClip) {
+        // _event_stream.add('update');
+    }
+
+    addClip() : TrackClip {
+        const clip = document.createElement('track-clip') as TrackClip;
+        clip.parent = this;
+        clip.start = 0;
+        clip.end = this.cell.duration;
+        this.root.querySelector('.track-timeline')?.append(clip);
+        return clip;
+    }
+
+    copyClip(clip : TrackClip) : TrackClip {
+        const copy = this.addClip();
+        copy.start = clip.start;
+        copy.end = clip.end;
+        return copy;
+    }
 
     private async waitForWindowLoad() : Promise<void> {
         return new Promise((resolve) => {
@@ -52,42 +182,45 @@ export class Track extends HTMLElement {
             }
         });
     }
+
+    private instrumentToColor(instrument: string) : TrackColor {
+        switch (instrument) {
+            case 'bass':    return 'magenta';
+            case 'guitar':  return 'orange';
+            case 'drums':   return 'green';
+            case 'drumkit': return 'green';
+            case 'piano':   return 'blue';
+            default:        return 'red';
+        }
+    }
+
+
+    private setHTML(value: string, selector: string) {
+        const el = this.root.querySelector(selector);
+        if (el) el.innerHTML = value;
+    }
+
+    private showLoader(message : string) {
+        this.classList.add('loading');
+        this.setHTML(message, '.track-loader');
+    }
+
+    private showError(message : string) {
+        this.showLoader(`❗&nbsp;${message}`);
+    }
+
+    private hideLoader() {
+        this.classList.remove('loading');
+    }
 }
 
 /*
 
 class DAWTrack {
-  static final TRACK_COLORS = [
-    'red',
-    'orange',
-    'yellow',
-    'green',
-    'blue',
-    'magenta'
-  ];
 
-  /// parent workspace
-  final DAWWorkspace workspace;
-
-  /// unique id for this track in this project
-  int get id => gadget.id;
-
-  /// vertical ordering of this track
-  int order = 0;
-
-  /// list of clips on this track
-  List<DAWClip> clips = [];
-
-  late Gadget gadget;
 
   /// musical trace generated by python code from gadget
   Trace trace = Trace();
-
-  /// how many beats in each measure
-  int get bar => workspace.beatsPerMeasure;
-
-  /// length of the gadget in beats
-  int get beats => max(bar, bar * (trace.beats / bar).ceil());
 
   /// audio buffer and waveform
   GrowableAudioBuffer buffer = GrowableAudioBuffer();
@@ -580,68 +713,6 @@ class DAWTrack {
     addClip(DAWClip(this, {}));
   }
 
-  void addClip(DAWClip clip) {
-    if (!clips.contains(clip)) clips.add(clip);
-    root.querySelector('.track-timeline')?.append(clip.root);
-  }
-
-  void deleteClip(DAWClip clip) {
-    clips.remove(clip);
-    if (clips.isEmpty) {
-      _event_stream.add('delete-track');
-    }
-  }
-
-  void onClipUpdate(DAWClip clip) {
-    _event_stream.add('update');
-  }
-
-  num getLeftStop(DAWClip clip) {
-    num lim = 0;
-    for (DAWClip c in clips) {
-      if (c != clip && c.end <= clip.start) {
-        lim = max(lim, c.end);
-      }
-    }
-    return lim;
-  }
-
-  num getRightStop(DAWClip clip) {
-    num lim = workspace.maxBeats;
-    for (DAWClip c in clips) {
-      if (c != clip && c.start >= clip.end) {
-        lim = min(lim, c.start);
-      }
-    }
-    return lim;
-  }
-
-
-
-  void lowlightAllClips() {
-    clips.forEach((clip) {
-      clip.lowlight();
-    });
-  }
-
-  static String instrumentToColor(String instrument) {
-    switch (instrument) {
-      case 'bass':
-        return 'magenta';
-      case 'guitar':
-        return 'orange';
-      case 'drums':
-        return 'green';
-      case 'drumkit':
-        return 'green';
-      case 'piano':
-        return 'blue';
-      default:
-        return 'red';
-    }
-  }
-
-
   void _loadAudio(bool refreshAudio) {
     if (hidden) return;
     _loaded = false;
@@ -698,19 +769,6 @@ class DAWTrack {
       }
     }
     return t;
-  }
-
-  void _showLoader(String message) {
-    root.classes.add('loading');
-    root.querySelector('.track-loader')?.innerHtml = '$message';
-  }
-
-  void _showError(String message) {
-    _showLoader('<i class="fas fa-exclamation-circle"></i>&nbsp;$message');
-  }
-
-  void _hideLoader() {
-    root.classes.remove('loading');
   }
 
   void _generateWaveform() {
