@@ -155,6 +155,9 @@ export class TrackWorkspace extends HTMLElement {
         console.log('recompile', (e as CustomEvent).detail);
         console.log((e as CustomEvent).detail.trace.patch.instrument);
     }
+
+
+
 /*
         const instrument = (cell instanceof TunePadCell) ? cell.instrument : 'sound';
 
@@ -311,3 +314,24 @@ export class TrackWorkspace extends HTMLElement {
 */
 }
 
+/**
+ * Parses an int from an object (usually a string)
+ * @param d - The input value to be parsed
+ * @param defaultValue - The default value to return if the parsing fails
+ * @returns The parsed integer value
+ */
+export function toInt(d: any, defaultValue: number = 0): number {
+    const n = parseInt(d);
+    return isNaN(n) ? defaultValue : n;
+}
+
+/**
+ * Parses a number from an object (usually a string)
+ * @param d - The input value to be parsed
+ * @param defaultValue - The default value to return if the parsing fails
+ * @returns The parsed number value
+ */
+export function toNum(d: any, defaultValue: number = 0): number {
+    const n = parseFloat(d);
+    return isNaN(n) ? defaultValue : n;
+}
