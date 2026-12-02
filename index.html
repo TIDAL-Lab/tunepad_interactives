@@ -6,6 +6,12 @@
     <script src="/assets/js/tunepad-interactives.min.js"></script>
 <!-- <script src="https://assets.tunepad.space/assets/js/tunepad-cs110.min.js"></script> -->
     <script src="http://localhost:3030/assets/js/tunepad.min.js"></script>
+    <script>
+        window.addEventListener('load', e => {
+            const project = document.querySelector('tunepad-project');
+            project?.recompileAll();
+        });
+    </script>
     <style>
 @import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:ital,opsz,wght@0,6..12,200..1000;1,6..12,200..1000&display=swap');
 body {
