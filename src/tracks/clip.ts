@@ -5,7 +5,7 @@ import html from './clip.module.html';
 import styles from './clip.module.css' with {type: 'css'};
 import cssDefs from './definitions.module.css' with { type: 'css'};
 
-import { Track, WaveformData} from './track';
+import { Track, WaveformData } from './track';
 import { TrackMenuStyles } from './menu';
 import { toNum } from './workspace';
 import { showMessageDialog } from './dialogs';
@@ -14,7 +14,6 @@ import { showMessageDialog } from './dialogs';
  * TODO:
  *   * deal with readonly!
  *   * loading indicator
- *   * track loading effect
  *   * generate events from internal user changes
  *   * draw waveform and midi
  */
@@ -26,6 +25,9 @@ export class TrackClip extends HTMLElement {
 
     /** all of the HTML elements for the clip are contained within a shadow DOM */
     root: ShadowRoot;
+
+    /** visualizes the waveform or piano roll */
+    canvas: HTMLCanvasElement;
 
     /** track that contains this clip */
     parent! : Track;  // gets set by the parent track when the clip is created
@@ -44,9 +46,8 @@ export class TrackClip extends HTMLElement {
 
     /** STATE: draw waveform or midi or both */
     get view(): string { return this.attribToStr('view', 'waveform'); }
-
-    canvas: HTMLCanvasElement;
-
+    get drawWaveform(): boolean { return this.view === 'waveform'; }
+    get drawMIDI(): boolean { return this.view === 'midi'; }
 
     /** current zoom level */
     get pixelsPerBeat(): number { return this.parent.pixelsPerBeat; }
@@ -112,17 +113,19 @@ export class TrackClip extends HTMLElement {
             switch (action) {
                 case 'copy-clip': return this.copy();
                 case 'delete-clip': return this.delete();
-                case 'show-midi': break;
-                case 'show-waveform': break;
+                case 'show-midi': return this.setView('midi');
+                case 'show-waveform': return this.setView('waveform');
                 case 'split-clip': return this.split();
                 case 'fill-left': return this.fillLeft();
                 case 'fill-right': return this.fillRight();
                 case 'fill-full': return this.fillFull();
-                case 'download-mp3': break;
-                case 'download-wav': break;
             }
         });
 
+        this.root.querySelector('track-menu-item[action="show-midi"]')?.
+            setAttribute('checked', `${this.drawMIDI}`);
+        this.root.querySelector('track-menu-item[action="show-waveform"]')?.
+            setAttribute('checked', `${this.drawWaveform}`);
 
         const clip = this.root.querySelector('.daw-clip') as HTMLDivElement;
         clip.ondragstart = (event) => { return; };
@@ -227,7 +230,12 @@ export class TrackClip extends HTMLElement {
         if (el) el.innerHTML = value;
     }
 
-
+    private setView(v: string) {
+        if (v !== this.view) {
+            this.setAttribute('view', v);
+            this.emitUpdate('view');
+        }
+    }
 
     redraw() {
         const clip = this.root.querySelector('.daw-clip') as HTMLDivElement;
@@ -239,108 +247,54 @@ export class TrackClip extends HTMLElement {
         this.setHTML(`duration: ${this.durationString} beats`, '.right-trim-info');
         this.setName(this.name);
         const bcr = this.root.querySelector('.daw-clip-data')?.getBoundingClientRect();
-        if (bcr) {
-            const ctx = this.canvas.getContext('2d')!;
+        if (!bcr) return;
+        
+        const ctx = this.canvas.getContext('2d')!;
 
-            // mark the clip as narrow if needed
-            clip.classList.toggle('narrow', bcr.width < 35);
+        // mark the clip as narrow if needed
+        clip.classList.toggle('narrow', bcr.width < 35);
 
-            const w = Math.round(this.width) - 4;
-            const h = Math.round(bcr.height);
+        const w = Math.round(this.width) - 4;
+        const h = Math.round(bcr.height);
 
-            this.canvas.width = w;
-            this.canvas.height = h;
-            ctx.clearRect(0, 0, w, h);
-            ctx.fillStyle = '#fffc';
+        this.canvas.width = w;
+        this.canvas.height = h;
+        ctx.clearRect(0, 0, w, h);
 
-            ctx.strokeStyle = '#fff8';
+        if (this.drawWaveform) {
+            ctx.strokeStyle = '#0008';
             ctx.beginPath();
             ctx.moveTo(0, h/2);
             ctx.lineTo(w, h/2);
             ctx.stroke();
-
-            
-            // draw vertical bars for each measure and a horizontal midline
-            for (let bar = 0; bar <= this.durationMeasures + 1; bar++) {
-                ctx.beginPath();
-                const x = Math.round((bar * this.beatsPerMeasure - this.trim) * this.pixelsPerBeat) - 1.5;
-                ctx.moveTo(x, 0);
-                ctx.lineTo(x, this.canvas.height!);
-                const loop = bar * this.beatsPerMeasure % this.beats === 0;
-                ctx.strokeStyle = loop? '#fff' : '#fff8';
-                ctx.stroke();
-            }
-
-            // draw the waveform
-            if (this.parent.waveform) {
-                let startX = this.pixelsPerBeat * this.trim * -1;
-                for (let loop = 0; loop < this.loops; loop++) {
-                    this.parent.waveform.draw(ctx, startX, h / 2, this.parent.pixelsPerSec, h * 0.85);
-                    startX += this.beats * this.pixelsPerBeat;
-                }
-            }
-            (this.view === "waveform") ? this._redrawWaveform() : this._redrawMidi();
         }
-    }
 
-    private _redrawMidi() {
-        /*
-        int w = canvas.width!;
-        int m = 6;
-        int h = canvas.height!;
-
-        // compute dynamic range
-        num minNote = 127, maxNote = 0;
-            for (TraceEvent evt in trace.trace) {
-                if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
-                    minNote = min(minNote, evt.note.note);
-                    maxNote = max(maxNote, evt.note.note);
-                }
+        // draw the waveform or trace
+        let startX = this.pixelsPerBeat * this.trim * -1;
+        for (let loop = 0; loop < this.loops; loop++) {
+            if (this.drawWaveform) {
+                ctx.fillStyle = '#0008'; //'#fffc';
+                this.parent.waveform?.draw(ctx, startX, h / 2, this.parent.pixelsPerSec, h * 0.8);
             }
-        int range = (((maxNote - minNote) / 12).ceil() * 12).clamp(12, 36);
-
-        int nh = ((h - m * 2) / range).ceil();
-
-        for (int loop = 0; loop < loops; loop++) {
-            for (TraceEvent evt in trace.trace) {
-                if (evt.command == TraceEvent.PLAY || evt.command == TraceEvent.SOUND) {
-        num beat = evt.time - trim + loop * beats;
-        num nx = (beat * pixelsPerBeat).round();
-                    if (nx < w) {
-            num nw = (evt.note.duration * pixelsPerBeat).round();
-            num ny = (h - m - (evt.note.note % range) * nh);
-                        ctx.fillRect(nx, ny, nw - 1, nh - 1);
-                    }
-                }
+            if (this.drawMIDI) {
+                ctx.fillStyle = '#fffc';
+                this.parent.trace?.draw(ctx, startX, 0, this.pixelsPerBeat, h);
             }
+            startX += this.beats * this.pixelsPerBeat;
         }
-        */
-    }
 
-    private _redrawWaveform() {
-        /*
-        int w = canvas.width!;
-        int h = canvas.height!;
-
-        for (int loop = 0; loop < loops; loop++) {
-            num lx = (loop * beats - trim) * pixelsPerBeat;
+        // draw vertical bars for each measure and a horizontal midline
+        for (let bar = 0; bar <= this.durationMeasures + 1; bar++) {
             ctx.beginPath();
-            ctx.moveTo(lx, h / 2);
-            for (int i = 0; i < waveform.length; i++) {
-                if (lx + i < w) {
-                    ctx.lineTo(lx + i, h / 2 + waveform[i][1] * h / 2);
-                }
-            }
-            for (int i = waveform.length - 1; i >= 0; i--) {
-                if (lx + i < w) {
-                    ctx.lineTo(lx + i, h / 2 + waveform[i][0] * h / 2);
-                }
-            }
-            ctx.closePath();
-            ctx.fill();
+            const x = Math.round((bar * this.beatsPerMeasure - this.trim) * this.pixelsPerBeat) - 1.5;
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, this.canvas.height!);
+            const loop = bar * this.beatsPerMeasure % this.beats === 0;
+            ctx.strokeStyle = loop? '#000' : '#0008';
+            ctx.stroke();
         }
-        */
     }
+
 
     private split() {
         const ph = this.quantize(this.parent.playhead);
@@ -427,26 +381,9 @@ export class TrackClip extends HTMLElement {
 
 
 
-
-
-
 /*
-
-  /// canvas for waveforms and piano roll
-  CanvasElement canvas = CanvasElement();
-  CanvasRenderingContext2D get ctx =>
-      (canvas.getContext('2d') as CanvasRenderingContext2D);
-
-  /// musical trace
-  Trace get trace => parent.trace;
-
   /// Audio buffer and waveform
   GrowableAudioBuffer get buffer => parent.buffer;
-  List<List<num>> get waveform => parent.waveform;
-
-  /// has audio been rendered yet?
-  bool get isLoaded => parent.isLoaded;
-
 
   void play(AudioNode dest) {
     _cueAudio(dest);
@@ -455,28 +392,6 @@ export class TrackClip extends HTMLElement {
   void pause() {
     for (AudioBufferSourceNode absn in _queued.values) {
       absn.stop();
-    }
-  }
-
-  void exportAudio(AudioNode dest) {
-    if (isLoaded) {
-      num A = start; // start of loop in beats
-      num B = min(end, start + beats - trim); // end of loop in beats
-      num T = trim; // left trim amount
-      int loop = 0;
-      num delay = 0, offset = 0, duration = 0;
-
-      // check each loop
-      while (A < end) {
-        delay = A;
-        offset = T;
-        duration = (B - A);
-        _scheduleLoop(loop, delay, offset, duration, dest);
-        A = B;
-        B = min(end, B + beats);
-        T = 0;
-        loop++;
-      }
     }
   }
 
@@ -567,41 +482,4 @@ export class TrackClip extends HTMLElement {
   AudioBufferSourceNode? _scrubber;
 
 
-  void _showMIDI() {
-    root
-        .querySelector('.menu-item[data-command="show-wave"] i.fas')
-        ?.classes
-        .remove('fa-check');
-    root
-        .querySelector('.menu-item[data-command="show-midi"] i.fas')
-        ?.classes
-        .add('fa-check');
-    _drawWaveform = false;
-    parent.onClipUpdate(this);
-    redraw();
-  }
-
-  void _showWaveform() {
-    root
-        .querySelector('.menu-item[data-command="shsow-wave"] i.fas')
-        ?.classes
-        .add('fa-check');
-    root
-        .querySelector('.menu-item[data-command="show-midi"] i.fas')
-        ?.classes
-        .remove('fa-check');
-    _drawWaveform = true;
-    parent.onClipUpdate(this);
-    redraw();
-  }
-
-  void _downloadMP3() {
-    buffer.downloadMP3('$name.mp3');
-  }
-
-  void _downloadWAV() {
-    buffer.downloadWAV('$name.wav');
-  }
-
-}
   */

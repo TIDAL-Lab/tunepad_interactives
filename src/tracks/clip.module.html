@@ -4,14 +4,13 @@
         <div class="daw-clip-menu-container">
             <button class="daw-clip-menu-button"><tunepad-icon icon="ellipsis"></tunepad-icon></button>
             <track-menu>
-                <track-menu-item action="copy-clip">
-                    <tunepad-icon icon="copy"></tunepad-icon>
-                    Duplicate
-                </track-menu-item>
-                <track-menu-item action="delete-clip">
-                    <tunepad-icon icon="trash"></tunepad-icon>
-                    Delete
-                </track-menu-item>
+                <track-menu-item action="copy-clip"><tunepad-icon icon="copy"></tunepad-icon>Duplicate</track-menu-item>
+                <track-menu-item action="delete-clip"><tunepad-icon icon="trash"></tunepad-icon>Delete</track-menu-item>
+                <track-menu-item action="split-clip"><tunepad-icon icon="split"></tunepad-icon>Split at Playhead</track-menu-item>
+                <track-menu-item action="fill-left"><tunepad-icon icon="arrow-left-line"></tunepad-icon>Fill Left</track-menu-item>
+                <track-menu-item action="fill-right"><tunepad-icon icon="arrow-right-line"></tunepad-icon>Fill Right</track-menu-item>
+                <track-menu-item action="fill-full"><tunepad-icon icon="arrow-left-right"></tunepad-icon>Fill Full</track-menu-item>
+
                 <!--
                 <track-menu-item action="clip-color">
                     <tunepad-icon icon="half-circle"></tunepad-icon>
@@ -28,15 +27,12 @@
                 -->
                 <div class="menu-separator"></div>
                 <track-menu-item action="show-midi" radio-group="view"><tunepad-icon icon="midiroll"></tunepad-icon>Show Piano Roll</track-menu-item>
-                <track-menu-item action="show-waveform" radio-group="view"><tunepad-icon icon="waveform"></tunepad-icon>Show Waveform</track-menu-item>
-                <div class="menu-separator"></div>
-                <track-menu-item action="split-clip"><tunepad-icon icon="split"></tunepad-icon>Split at Playhead</track-menu-item>
-                <track-menu-item action="fill-left"><tunepad-icon icon="arrow-left-line"></tunepad-icon>Fill Left</track-menu-item>
-                <track-menu-item action="fill-right"><tunepad-icon icon="arrow-right-line"></tunepad-icon>Fill Right</track-menu-item>
-                <track-menu-item action="fill-full"><tunepad-icon icon="arrow-left-right"></tunepad-icon>Fill Full</track-menu-item>
+                <track-menu-item action="show-waveform" radio-group="view" checked="true"><tunepad-icon icon="waveform"></tunepad-icon>Show Waveform</track-menu-item>
+                <!--
                 <div class="menu-separator"></div>
                 <track-menu-item action="download-mp3"><tunepad-icon icon="download"></tunepad-icon>Download MP3</track-menu-item>
                 <track-menu-item action="download-wav"><tunepad-icon icon="download"></tunepad-icon>Download WAV</track-menu-item>
+                -->
             </track-menu>
         </div>
     </div>

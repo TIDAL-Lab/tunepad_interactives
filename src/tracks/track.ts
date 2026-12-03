@@ -40,6 +40,10 @@ export interface WaveformData {
     draw(ctx: CanvasRenderingContext2D, startX: number, centerY: number, pixelsPerSec: number, height: number) : void;
 }
 
+export interface MusicTrace {
+    draw(ctx : CanvasRenderingContext2D, startX : number, startY : number, pixelsPerBeat : number, height : number) : void;
+}
+
 
 const workspace = {
     maxBeats: 50,
@@ -88,6 +92,9 @@ export class Track extends HTMLElement {
     /** waveform data for visualization */
     waveform? : WaveformData;
 
+    /** music trace data for visualization */
+    trace? : MusicTrace;
+
 
     constructor() {
         super();
@@ -115,6 +122,7 @@ export class Track extends HTMLElement {
 
 
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
+            this.trace = (e as CustomEvent).detail.trace;
             this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
