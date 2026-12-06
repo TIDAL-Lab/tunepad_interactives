@@ -39,6 +39,7 @@ export const TrackMenuStyles = styles;
 export class TrackMenu extends HTMLElement {
 
     static readonly ELEMENT = "track-menu";
+    private _loaded = false;
 
     constructor() {
         super();
@@ -53,6 +54,7 @@ export class TrackMenu extends HTMLElement {
 
     async connectedCallback() {
         const container = this.parentElement!;
+        if (this._loaded) return;
 
         container.addEventListener('pointerdown', (e) => {
             this.classList.toggle('hidden');
@@ -69,6 +71,7 @@ export class TrackMenu extends HTMLElement {
         this.addEventListener('track-menu-action', (e) => {
             this.classList.add('hidden');
         });
+        this._loaded = true;
     }
 }
 
@@ -87,6 +90,7 @@ export class TrackMenuItem extends HTMLElement {
     private disabled = false;
     private get action() { return this.getAttribute('action'); }
 
+    private _loaded = false;
 
     constructor() {
         super();
@@ -117,6 +121,8 @@ export class TrackMenuItem extends HTMLElement {
 
 
     async connectedCallback() {
+        if (this._loaded) return;
+
         this.appendChild(this.icon);
         this.appendChild(this.name);
         const submenu = this.querySelector('track-menu');
@@ -138,6 +144,8 @@ export class TrackMenuItem extends HTMLElement {
                 setTimeout(() => this.emitEvent('track-menu-action'), 100);
             }
         });
+
+        this._loaded = true;
     }
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {

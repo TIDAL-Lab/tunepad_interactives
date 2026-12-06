@@ -159,35 +159,7 @@ export class TrackWorkspace extends HTMLElement {
 
             track.addEventListener('update', e => {
                 switch((e as CustomEvent).detail.action) {
-
-                    case 'delete-track':
-                        /*
-                        track.hidden = true;
-                        _resizePlayline();
-                        autosave();
-                        */
-                        break;
-
-                    case 'move-up':
-                        /*
-                        const pos = Math.max(0, track.order - 1);
-                        track.remove();
-                        tracks.insert(pos, track);
-                        _reorder();
-                        autosave();
-                        */
-                        break;
-
-                    case 'move-down':
-                        /*
-                        const pos = Math.min(track.order + 1, tracks.length - 1);
-                        tracks.remove(track);
-                        tracks.insert(pos, track);
-                        _reorder();
-                        autosave();
-                        */
-                        break;
-
+                    case 'reorder': return this.reorderTracks();
                     case 'solo': return this.soloTrack();
                     case 'unsolo': return this.unsoloTrack();
                 }
@@ -218,6 +190,36 @@ export class TrackWorkspace extends HTMLElement {
             track.order = i;
             track.zIndex = 10 + tracks.length - i;
         }   
+    }
+
+    moveTrackUp(track : Track) {
+        const tracks = this.root.querySelectorAll('track-track');
+        const container = this.root.querySelector('.tracks-row') as HTMLElement;
+        let prev = null;
+        for (let i = 0; i < tracks.length; i++) {
+            const target = tracks[i] as Track;
+            if (target !== track && target.visible) {
+                prev = target;
+            } else if (target == track) {
+                if (prev) container.insertBefore(track, prev);
+                return;
+            }
+        }
+    }
+
+    moveTrackDown(track : Track) {
+        const tracks = this.root.querySelectorAll('track-track');
+        const container = this.root.querySelector('.tracks-row') as HTMLElement;
+        let next = null;
+        for (let i = tracks.length - 1; i >= 0; i--) {
+            const target = tracks[i] as Track;
+            if (target !== track && target.visible) {
+                next = target;
+            } else if (target == track) {
+                if (next) next.after(track);
+                return;
+            }
+        }
     }
 
     /*

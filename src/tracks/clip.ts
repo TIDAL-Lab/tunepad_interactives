@@ -14,6 +14,7 @@ import { showMessageDialog } from './dialogs';
  * TODO:
  *   * deal with readonly!
  *   * when you change an instrument regenerate waveform and change track color
+ *   * difference between instrument-default color and user set color state
  */
 export class TrackClip extends HTMLElement {
 
@@ -86,6 +87,7 @@ export class TrackClip extends HTMLElement {
     /** clip name (from tunepad-cell) */
     get name(): string { return this.parent.name; }
 
+    private _loaded = false;
 
 
     constructor() {
@@ -98,6 +100,9 @@ export class TrackClip extends HTMLElement {
 
 
     connectedCallback() {
+
+        if (this._loaded) return;
+
         let resizeL = false;
         let resizeR = false;
         let dragging = false;
@@ -207,6 +212,8 @@ export class TrackClip extends HTMLElement {
             this.root.querySelector('.left-trim-info')?.classList.remove('visible');
             this.root.querySelector('.right-trim-info')?.classList.remove('visible');
         }, true);
+
+        this._loaded = true;
     }
 
     disconnectedCallback() { }

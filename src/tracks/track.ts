@@ -78,7 +78,12 @@ export class Track extends HTMLElement {
 
     get beatsPerMeasure() : number { return this.cell.beatsPerMeasure; }  /// how many beats in each measure
 
-    get color() : TrackColor { return this.instrumentToColor(this.cell.instrument); }
+    get color() : TrackColor {
+        return this.hasAttribute('color') ?
+            this.getAttribute('color') as TrackColor : 
+            this.instrumentToColor(this.cell.instrument);
+    }
+    set color(c : TrackColor) { this.setAttribute('color', c); }
 
     /** current zoom level */
     get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
@@ -158,6 +163,7 @@ export class Track extends HTMLElement {
         this.showLoader('Loading...');
 
         await this.waitForWindowLoad();
+        this._loaded = true;
 
         // the grand cast :) -- don't worry! this should always work because the track only gets
         // created from a corresponding tunepad-cell element
@@ -169,6 +175,39 @@ export class Track extends HTMLElement {
             this.hideLoader();
             this.addClip();
         }, { once: true });
+
+
+        // --------- CONTEXT MENU ------------
+       this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
+            const action = (e as CustomEvent).detail.action;
+            console.log(action);
+            switch (action) {
+                case 'hide-track':
+                    this.hidden = true;
+                    this.emitUpdate('hide');
+                    break;
+
+                case 'move-up':
+                    this.workspace.moveTrackUp(this);
+                    this.emitUpdate('reorder');
+                    break;
+
+                case 'move-down':
+                    this.workspace.moveTrackDown(this);
+                    this.emitUpdate('reorder');
+                    break;
+
+                case 'color-red':
+                case 'color-blue':
+                case 'color-green':
+                case 'color-orange':
+                case 'color-yellow':
+                case 'color-magenta':
+                    this.setColor(action.substring(6));
+                    this.emitUpdate('color');
+                    return;
+            }
+        });
 
 
         // --------- MUTE BUTTON ------------
@@ -195,7 +234,7 @@ export class Track extends HTMLElement {
 
         // --------- CELL RECOMPILE ------------
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
-            this.root.querySelector('.daw-track')?.setAttribute('color', this.color);
+            if (!this.hasAttribute('color')) this.setAttribute('default-color', this.color);
             this.setName(this.name);
 
             this.trace = (e as CustomEvent).detail.trace;
@@ -206,7 +245,7 @@ export class Track extends HTMLElement {
 
         // --------- CELL UPDATE ------------
         (this.cell as unknown as HTMLElement).addEventListener('update', e => {
-            this.root.querySelector('.daw-track')?.setAttribute('color', this.color);
+            if (!this.hasAttribute('color')) this.setAttribute('default-color', this.color);
             this.setName(this.name);
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
@@ -285,6 +324,9 @@ export class Track extends HTMLElement {
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {
         if (oldValue === newValue) return;
+        if (name === 'color' && ValidColors.includes(newValue)) {
+            this.setColor(newValue as TrackColor);
+        }
     }
 
     getDragY() : number {
@@ -332,6 +374,16 @@ export class Track extends HTMLElement {
         copy.start = clip.start;
         copy.end = clip.end;
         return copy;
+    }
+
+    private setColor(c : TrackColor) {
+        this.color = c;
+        this.removeAttribute('default-color');
+        this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+    }
+
+    private moveDown() {
+        this.emitUpdate('move-down');
     }
 
     private emitUpdate(action : string, value : any = null) {

@@ -45,27 +45,33 @@
     flex-direction: column;
 }
 
-.daw-track[color="blue"] .track-header {
+:host([color="blue"]) .track-header,
+:host([default-color="blue"]) .track-header {
     border-left-color: var(--track-blue);
 }
 
-.daw-track[color="red"] .track-header {
+:host([color="red"]) .track-header,
+:host([default-color="red"]) .track-header {
     border-left-color: var(--track-red);
 }
 
-.daw-track[color="green"] .track-header {
+:host([color="green"]) .track-header,
+:host([default-color="green"]) .track-header {
     border-left-color: var(--track-green);
 }
 
-.daw-track[color="yellow"] .track-header {
+:host([color="yellow"]) .track-header,
+:host([default-color="yellow"]) .track-header {
     border-left-color: var(--track-yellow);
 }
 
-.daw-track[color="magenta"] .track-header {
+:host([color="magenta"]) .track-header,
+:host([default-color="magenta"]) .track-header {
     border-left-color: var(--track-magenta);
 }
 
-.daw-track[color="orange"] .track-header {
+:host([color="orange"]) .track-header,
+:host([default-color="orange"]) .track-header {
     border-left-color: var(--track-orange);
 }
 
@@ -99,27 +105,27 @@
     margin: 0.3rem;
 }
 
-.daw-track[color="blue"] .track-icon {
+:host([color="blue"]) .track-icon {
     background-image: url('../assets/images/instruments/piano.svg');
 }
 
-.daw-track[color="red"] .track-icon {
+:host([color="red"]) .track-icon {
     background-image: url('../assets/images/instruments/lyrics.svg');
 }
 
-.daw-track[color="green"] .track-icon {
+:host([color="green"]) .track-icon {
     background-image: url('../assets/images/instruments/drums.svg');
 }
 
-.daw-track[color="yellow"] .track-icon {
+:host([color="yellow"]) .track-icon {
     background-image: url('../assets/images/instruments/sampler.svg');
 }
 
-.daw-track[color="magenta"] .track-icon {
+:host([color="magenta"]) .track-icon {
     background-image: url('../assets/images/instruments/bass.svg');
 }
 
-.daw-track[color="orange"] .track-icon {
+:host([color="orange"]) .track-icon {
     background-image: url('../assets/images/instruments/guitar.svg');
 }
 
@@ -294,27 +300,27 @@
     stroke-width: 10px;
 }
 
-.daw-track[color="blue"] .dial-track-fill {
+:host([color="blue"]) .dial-track-fill {
     stroke: var(--track-blue);
 }
 
-.daw-track[color="red"] .dial-track-fill {
+:host([color="red"]) .dial-track-fill {
     stroke: var(--track-red);
 }
 
-.daw-track[color="green"] .dial-track-fill {
+:host([color="green"]) .dial-track-fill {
     stroke: var(--track-green);
 }
 
-.daw-track[color="yellow"] .dial-track-fill {
+:host([color="yellow"]) .dial-track-fill {
     stroke: var(--track-yellow);
 }
 
-.daw-track[color="magenta"] .dial-track-fill {
+:host([color="magenta"]) .dial-track-fill {
     stroke: var(--track-magenta);
 }
 
-.daw-track[color="orange"] .dial-track-fill {
+:host([color="orange"]) .dial-track-fill {
     stroke: var(--track-orange);
 }
 
