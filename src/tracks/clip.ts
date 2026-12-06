@@ -13,9 +13,7 @@ import { showMessageDialog } from './dialogs';
 /**
  * TODO:
  *   * deal with readonly!
- *   * loading indicator
- *   * generate events from internal user changes
- *   * draw waveform and midi
+ *   * when you change an instrument regenerate waveform and change track color
  */
 export class TrackClip extends HTMLElement {
 
@@ -271,13 +269,12 @@ export class TrackClip extends HTMLElement {
 
         // draw the waveform or trace
         let startX = this.pixelsPerBeat * this.trim * -1;
+        ctx.fillStyle = '#0007'; //'#fffc';
         for (let loop = 0; loop < this.loops; loop++) {
             if (this.drawWaveform) {
-                ctx.fillStyle = '#0008'; //'#fffc';
                 this.parent.waveform?.draw(ctx, startX, h / 2, this.parent.pixelsPerSec, h * 0.8);
             }
             if (this.drawMIDI) {
-                ctx.fillStyle = '#fffc';
                 this.parent.trace?.draw(ctx, startX, 0, this.pixelsPerBeat, h);
             }
             startX += this.beats * this.pixelsPerBeat;

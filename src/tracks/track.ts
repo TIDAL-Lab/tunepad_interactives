@@ -1,10 +1,13 @@
 /*
  * TunePad
  */
-import styles from './track.module.css' with { type: 'css' };
 import html from './track.module.html';
+import styles from './track.module.css' with { type: 'css' };
+import cssDefs from './definitions.module.css' with { type: 'css'};
 
+import { TrackMenuStyles } from './menu';
 import { TrackClip } from './clip';
+import { TrackWorkspace, toNum } from './workspace';
 
 export type TrackColor = "blue" | "red" | "green" | "yellow" | "orange" | "magenta";
 export const ValidColors = [ "blue", "red", "green", "yellow", "orange", "magenta" ];
@@ -21,6 +24,9 @@ interface TunePadCell {
     beatsPerSec : number;
     secsPerBeat : number;
     generateWaveform(increment : number, progress : () => void) : Promise<any>;
+    setAttribute(attrib: string, value: string) : void;
+    hasAttribute(attrib: string) : boolean;
+    getAttribute(attrib: string) : string | null;
 }
 
 export interface WaveformData {
@@ -45,22 +51,16 @@ export interface MusicTrace {
 }
 
 
-const workspace = {
-    maxBeats: 50,
-    playhead: 4,
-    pixelsPerBeat: 50,
-}
-
 
 export class Track extends HTMLElement {
     
     static readonly ELEMENT = "track-track";
 
-    static observedAttributes = [ ];
+    static observedAttributes = [ "mute", "solo", "color" ];
 
     private cell! : TunePadCell;  // TunePadCell
 
-    private workspace = workspace;
+    workspace! : TrackWorkspace;
 
     private root : ShadowRoot;
 
@@ -89,22 +89,72 @@ export class Track extends HTMLElement {
     /** current position of playhead */
     get playhead(): number { return this.workspace.playhead; }
 
+    /** is this track readonly? */
+    get readonly(): boolean { return this.cell.getAttribute('readonly') === 'true'; }
+
     /** waveform data for visualization */
     waveform? : WaveformData;
 
     /** music trace data for visualization */
     trace? : MusicTrace;
 
+    /** order of tracks from top to bottom */
+    order : number = 0;
+
+    set zIndex(i : number) {
+        (this.root.querySelector('.track-header-wrapper') as HTMLElement).style.zIndex = `${i}`;
+    }
+
+    /** STATE track is muted */
+    get mute() : boolean { return this.attribToBool('mute'); }
+    set mute(m : boolean) {
+        this.setAttribute('mute', `${m}`);
+        this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
+    }
+
+    /** STATE track is solo'd */
+    get solo() : boolean { return this.attribToBool('solo'); }
+    set solo(s : boolean) {
+        this.setAttribute('solo', `${s}`);
+        this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
+    }
+
+    /** track is muted because another track is solo'd */
+    get soloMute() : boolean { return this.attribToBool('solo-mute'); }
+    set soloMute(s : boolean) {
+        this.setAttribute('solo-mute', `${s}`);
+        this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
+    }
+
+    /** muted or solo-muted and not soloed */
+    get silenced() : boolean { return (this.mute || this.soloMute) && !this.solo; }
+
+    /** audio chain for this track */
+    muteNode? : GainNode;
+    gainNode? : GainNode;
+    panNode? : StereoPannerNode;
+
+
+    /** STATE hidden */
+    get hidden(): boolean { return this.attribToBool('hidden'); }
+    get visible(): boolean { return !this.hidden; }
+    set hidden(h : boolean) { this.setAttribute('hidden', `${h}`); }
+
+
+    private _loaded = false; // used to prevent multiple connectedCallbacks on reordering
+
 
     constructor() {
         super();
         this.root = this.attachShadow({ mode: 'open' });
-        this.root.adoptedStyleSheets.push(styles);
+        this.root.adoptedStyleSheets.push(cssDefs, styles, TrackMenuStyles);
         this.root.innerHTML = html;
     }
 
 
     async connectedCallback() {
+        if (this._loaded) return;
+
         this.showLoader('Loading...');
 
         await this.waitForWindowLoad();
@@ -121,21 +171,126 @@ export class Track extends HTMLElement {
         }, { once: true });
 
 
+        // --------- MUTE BUTTON ------------
+        this.root.querySelector('.track-mute-button')?.addEventListener('click', e => {
+            if (!this.readonly) {
+                if (this.solo) {
+                    this.mute = true;
+                    this.solo = false;
+                } else {
+                    this.mute = !this.mute;
+                }
+                this.emitUpdate(this.mute ? 'mute' : 'unmute');
+            }
+        });
+
+        // --------- SOLO BUTTON ------------
+        this.root.querySelector('.track-solo-button')?.addEventListener('click', e => {
+            if (!this.readonly) {
+                this.solo = !this.solo;
+                this.emitUpdate(this.solo ? 'solo' : 'unsolo');
+            }
+        });
+
+
+        // --------- CELL RECOMPILE ------------
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
+            this.root.querySelector('.daw-track')?.setAttribute('color', this.color);
+            this.setName(this.name);
+
             this.trace = (e as CustomEvent).detail.trace;
             this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
 
+
+        // --------- CELL UPDATE ------------
         (this.cell as unknown as HTMLElement).addEventListener('update', e => {
+            this.root.querySelector('.daw-track')?.setAttribute('color', this.color);
+            this.setName(this.name);
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
+
+        // --------- CELL NAME ------------
+        const nameInput = this.root.querySelector('#track-name') as HTMLInputElement;
+        if (this.readonly) {
+            nameInput.setAttribute('readonly', 'true');
+        } else {
+            nameInput.addEventListener('blur', e => this.cell.setAttribute('name', nameInput.value));
+            nameInput.addEventListener('keypress', (e) => {
+                if (e.key === "Enter") nameInput.blur();
+            });
+        }
+
+        // ---------- REORDER ----------
+        if (!this.readonly) {
+            const track = this.root.querySelector('.daw-track') as HTMLElement;
+            let lastY = -1;
+            let offY = -1;
+            let dragging = false;
+            const spacer = document.createElement('div');
+            spacer.classList.add('daw-spacer');
+
+            // drag start
+            this.root.querySelector('.track-handle')?.addEventListener("pointerdown", (e) => {
+                const boundsP = this.parentElement?.getBoundingClientRect();
+                const boundsT = track.getBoundingClientRect();
+                if (boundsP && boundsT) {
+                    dragging = true;
+                    track.classList.add('dragging');
+                    track.style.top = `${boundsT.top - boundsP.top + 20}px`;
+                    lastY = (e as PointerEvent).clientY;
+                    offY = lastY - (boundsT.top - boundsP.top + 20);
+                    this.parentElement?.insertBefore(spacer, this);
+                }
+            });
+
+            // drag move
+            document.querySelector('body')?.addEventListener('pointermove', e => {
+                e.preventDefault();
+                (e.target as HTMLElement).style.touchAction = 'none';
+                if (dragging) {
+                    const boundsP = this.parentElement?.getBoundingClientRect();
+                    const boundsT = track.getBoundingClientRect();
+                    if (boundsP && boundsT) {
+                        const delta = e.clientY - lastY;
+                        track.style.top = `${e.clientY - offY}px`
+                        lastY = e.clientY;
+                        const target = this.workspace.findInsertPoint(this, e.clientY + boundsT.height / 2);
+                        if (target) {
+                            this.parentElement?.insertBefore(spacer, target);
+                        } else if (lastY > boundsP.bottom - boundsT.height / 2) {
+                            this.parentElement?.append(spacer);
+                        }
+                    }
+                }
+            });
+
+            // drag end
+            document.querySelector('body')?.addEventListener('pointerup', e => {
+                (e.target as HTMLElement).style.removeProperty("touch-action");
+                if (dragging) {
+                    this._loaded = true; // prevent multiple connectedCallbacks from firing
+                    this.parentElement?.insertBefore(this, spacer);
+                    spacer.remove();
+                    track.classList.remove('dragging');
+                    dragging = false;
+                    this.emitUpdate('reorder');
+                }
+            });
+        }
     }
 
     disconnectedCallback() { }
 
-    attributeChangedCallback(name : string, oldValue : string, newValue : string) {  }
+    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
+        if (oldValue === newValue) return;
+    }
 
+    getDragY() : number {
+        const track = this.root.querySelector('.daw-track') as HTMLElement;
+        return toNum(track.style.top, track.getBoundingClientRect().top);
+    }
 
     getLeftStop(clip : TrackClip) { 
         let lim = 0;
@@ -179,6 +334,14 @@ export class Track extends HTMLElement {
         return copy;
     }
 
+    private emitUpdate(action : string, value : any = null) {
+        this.dispatchEvent(new CustomEvent("update", {
+            bubbles: false,
+            composed: true,
+            detail: { action, value }
+        }));
+    }
+
     private async waitForWindowLoad() : Promise<void> {
         return new Promise((resolve) => {
             if (document.readyState === 'complete') {
@@ -202,6 +365,16 @@ export class Track extends HTMLElement {
         }
     }
 
+    private attribToBool(attrib : string) {
+        return this.getAttribute(attrib) === 'true';        
+    }
+
+    private setName(name: string) {
+        const el = this.root.querySelector('#track-name');
+        if (el) {
+            (el as HTMLInputElement).value = name;
+        }
+    }
 
     private setHTML(value: string, selector: string) {
         const el = this.root.querySelector(selector);
@@ -241,52 +414,6 @@ class DAWTrack {
 
   /// parent element for this track
   DivElement root = DivElement();
-
-  DivElement spacer = DivElement()..className = 'daw-spacer';
-  bool dragging = false;
-
-  /// is this track visible? hidden tracks won't play
-  bool get hidden => _hidden;
-  bool get visible => !hidden;
-  set hidden(bool h) {
-    _hidden = h;
-    root.classes.toggle('hidden', h);
-  }
-
-  bool _hidden = false;
-
-  /// track is muted
-  bool get mute => _mute;
-  set mute(bool m) {
-    _mute = m;
-    root.classes.toggle('mute', m);
-    muteNode?.gain?.setValueAtTime(silenced ? 0 : 1, 0);
-  }
-
-  bool _mute = false;
-
-  /// track is solo'd
-  bool get solo => _solo;
-  set solo(bool s) {
-    _solo = s;
-    root.classes.toggle('solo', s);
-    muteNode?.gain?.setValueAtTime(silenced ? 0 : 1, 0);
-  }
-
-  bool _solo = false;
-
-  /// track is muted because another track is soloed
-  bool get soloMute => _smute;
-  set soloMute(bool s) {
-    _smute = s;
-    root.classes.toggle('solo-mute', s);
-    muteNode?.gain?.setValueAtTime(silenced ? 0 : 1, 0);
-  }
-
-  bool _smute = false;
-
-  /// muted or solo-muted and not soloed
-  bool get silenced => ((mute || soloMute) && !solo);
 
   /// pan settings
   num get pan => panDial.value;
@@ -329,10 +456,7 @@ class DAWTrack {
   StreamController<String> _event_stream = StreamController<String>.broadcast();
   Stream<String> get onEvent => _event_stream.stream;
 
-  /// audio chain for this track
-  GainNode? muteNode;
-  GainNode? gainNode;
-  StereoPannerNode? panNode;
+
 
   DAWTrack(this.gadget, this.workspace, Map data) {
     this.order = toInt(data['order'], 0);
@@ -538,55 +662,6 @@ class DAWTrack {
     panDial.buildUI(root.querySelector('.track-pan-container'));
     gainDial.buildUI(root.querySelector('.track-volume-container'));
 
-    //---------------------------------------------------
-    // reorder target
-    //---------------------------------------------------
-    var target = root.querySelector('.track-handle');
-    num _lastY = -1;
-    num _offY = -1;
-    target?.addEventListener("pointerdown", (e) {
-      if (!workspace.dropbook.readonly) {
-        var boundsP = root.parent?.getBoundingClientRect();
-        var boundsT = root.getBoundingClientRect();
-        if (boundsP != null && boundsT != null) {
-          this.dragging = true;
-          root.classes.add('dragging');
-          root.style.top = '${boundsT.top - boundsP.top + 30}px';
-          _lastY = (e as PointerEvent).client.y;
-          _offY = _lastY - (boundsT.top - boundsP.top + 30);
-          _event_stream.add('drag-start');
-        }
-      }
-    });
-    querySelector("body")?.addEventListener("pointermove", (e) {
-      if (!workspace.dropbook.readonly) {
-        // prevent scroll on iOS
-        e.preventDefault();
-        (e.target as Element).style.touchAction = "none";
-
-        if (dragging) {
-          var boundsP = root.parent?.getBoundingClientRect();
-          var boundsT = root.getBoundingClientRect();
-          if (boundsP != null && boundsT != null) {
-            num delta = (e as PointerEvent).client.y - _lastY;
-            root.style.top = '${e.client.y - _offY}px';
-            _lastY = e.client.y;
-            _event_stream.add('drag-move');
-          }
-        }
-      }
-    });
-    querySelector("body")?.addEventListener("pointerup", (e) {
-      if (!workspace.dropbook.readonly) {
-        (e.target as Element).style.removeProperty("touch-action");
-
-        if (dragging) {
-          root.classes.remove('dragging');
-          _event_stream.add('drag-end');
-          this.dragging = false;
-        }
-      }
-    });
 
     //---------------------------------------------------
     // Track dropdown menu
@@ -604,48 +679,6 @@ class DAWTrack {
     });
     color = color; // should update the UI
 
-    root.querySelectorAll('.track-mute-button').onClick.listen((e) {
-      if (!workspace.dropbook.readonly) {
-        if (solo) {
-          mute = true;
-          solo = false;
-          _event_stream.add('unsolo');
-        } else {
-          mute = !mute;
-        }
-        _event_stream.add('update');
-      }
-    });
-    mute = mute; // should update the UI
-    soloMute = soloMute;
-
-    root.querySelectorAll('.track-solo-button').onClick.listen((e) {
-      if (!workspace.dropbook.readonly) {
-        solo = !solo;
-        _event_stream.add(solo ? 'solo' : 'unsolo');
-        _event_stream.add('update');
-      }
-    });
-    solo = solo; // should update the UI
-
-    var nameInput = root.querySelector('.track-title');
-    if (nameInput is InputElement) {
-      nameInput.value = name;
-
-      nameInput.onBlur.listen((e) {
-        if (!workspace.dropbook.readonly) {
-          name = nameInput.value!;
-          _event_stream.add('update');
-        }
-      });
-      nameInput.onKeyPress.listen((e) {
-        if (!workspace.dropbook.readonly) {
-          if (e.keyCode == 13) {
-            nameInput.blur();
-          }
-        }
-      });
-    }
 
     //---------------------------------------------------
     // clip list

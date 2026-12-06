@@ -14,6 +14,9 @@
 import styles from './workspace.module.css' with { type: 'css' };
 import html from './workspace.module.html';
 
+import { Track } from './track';
+import { TrackMenuStyles } from './menu';
+
 /**
  * ## TunePad code cell.
  * ```html
@@ -76,7 +79,11 @@ export class TrackWorkspace extends HTMLElement {
 
     private root : ShadowRoot;
     private observer : MutationObserver;
-    private container : HTMLDivElement;
+
+    get maxBeats(): number { return 50; }
+    get playhead(): number { return 4.0; }
+    get pixelsPerBeat(): number { return 50; }
+    get readonly(): boolean { return false; }
 
 
     constructor() {
@@ -84,7 +91,6 @@ export class TrackWorkspace extends HTMLElement {
         this.root = this.attachShadow({ mode: 'open' });
         this.root.adoptedStyleSheets.push(styles);
         this.root.innerHTML = html;
-        this.container = this.root.querySelector('.track-container') as HTMLDivElement;
         this.observer = new MutationObserver(this.projectUpdated);
     }
 
@@ -144,16 +150,120 @@ export class TrackWorkspace extends HTMLElement {
     private addTrack(cell : Node) {
         const name = cell.nodeName.toLowerCase();
         if (name === 'tunepad-cell' || name === 'tunepad-sample') {
-            const track = document.createElement('track-track');
+            const track = document.createElement('track-track') as Track;
+            track.workspace = this;
+            const container = this.root.querySelector('.tracks-row') as HTMLElement;
             track.setAttribute('uuid', `${(cell as HTMLElement).getAttribute('uuid')}`);
-            this.root.querySelector('.tracks-row')?.append(track);
+            container.append(track);
             cell.addEventListener('recompile', this.recompileEvent);
+
+            track.addEventListener('update', e => {
+                switch((e as CustomEvent).detail.action) {
+
+                    case 'delete-track':
+                        /*
+                        track.hidden = true;
+                        _resizePlayline();
+                        autosave();
+                        */
+                        break;
+
+                    case 'move-up':
+                        /*
+                        const pos = Math.max(0, track.order - 1);
+                        track.remove();
+                        tracks.insert(pos, track);
+                        _reorder();
+                        autosave();
+                        */
+                        break;
+
+                    case 'move-down':
+                        /*
+                        const pos = Math.min(track.order + 1, tracks.length - 1);
+                        tracks.remove(track);
+                        tracks.insert(pos, track);
+                        _reorder();
+                        autosave();
+                        */
+                        break;
+
+                    case 'solo': return this.soloTrack();
+                    case 'unsolo': return this.unsoloTrack();
+                }
+            });             
         }
+        this.reorderTracks();
+    }
+
+    private unsoloTrack() {
+        const scount = this.root.querySelectorAll('track-track[solo="true"]').length;
+        this.root.querySelectorAll('track-track').forEach(t => {
+            const track = t as Track;
+            track.soloMute = (scount > 0 && !track.solo);
+        });
+    }
+
+    private soloTrack() {
+        this.root.querySelectorAll('track-track').forEach(t => {
+            const track = t as Track;
+            track.soloMute = !track.solo;
+        }); 
+    }
+
+    private reorderTracks() {
+        const tracks = this.root.querySelectorAll('track-track');
+        for (let i = 0; i < tracks.length; i++) {
+            const track = tracks[i] as Track;
+            track.order = i;
+            track.zIndex = 10 + tracks.length - i;
+        }   
+    }
+
+    /*
+    private reorder() {
+        const p = this.root.querySelector('.tracks-row') as HTMLElement;
+        const tracks = this.root.querySelectorAll('track-track');
+
+
+        p.innerHTML = '';
+        for (let i=0; i < TrackMenuStyles.)
+
+    for (int i = 0; i < tracks.length; i++) {
+      tracks[i].order = i;
+      tracks[i].root.querySelector('.track-header-wrapper')?.style.zIndex =
+          '${10 + tracks.length - i}';
+      p?.append(tracks[i].root);
+      if (tracks[i].dragging) {
+        p?.append(tracks[i].spacer);
+      }
+    }
+    _resizePlayline();
+    }    
+    */
+
+    /**
+     * For track recording when a track is being dragged or dropped
+     */
+    public findInsertPoint(track : Track, y : number) : Track | null {
+        const tracks = this.root.querySelectorAll('track-track');
+        for (const t of tracks) {
+            const target = t as Track;
+            if (target !== track && target.visible) {
+                const bcr = target.getBoundingClientRect();
+                const y0 = bcr.top + 5;
+                const y1 = bcr.top + bcr.height;
+                if (y > y0 && y < y1) return target;
+            }
+        }
+        return null;
     }
 
     private recompileEvent : EventListener = (e :Event) => {
+        /*
         console.log('recompile', (e as CustomEvent).detail);
         console.log((e as CustomEvent).detail.trace.patch.instrument);
+        */
     }
 
 
