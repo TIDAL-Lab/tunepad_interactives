@@ -118,11 +118,6 @@
     background-color: var(--track-orange);
 }
 
-.daw-track.mute:not(.solo) .daw-clip,
-.daw-track.solo-mute:not(.solo) .daw-clip {
-    opacity: 0.35;
-}
-
 .daw-clip-header {
     height: 1.75em;
     font-size: 90%;
@@ -193,38 +188,4 @@
 
 .daw-clip-data canvas {
     margin: 0px;
-}
-
-
-.color-sample {
-    width: 1.5em;
-    height: 1.5em;
-    border-radius: 5px;
-    margin-right: 1em;
-    display: inline-block;
-    background-color: var(--track-drum-color);
-}
-
-.color-sample.green {
-    background-color: var(--track-green);
-}
-
-.color-sample.blue {
-    background-color: var(--track-blue);
-}
-
-.color-sample.orange {
-    background-color: var(--track-orange);
-}
-
-.color-sample.magenta {
-    background-color: var(--track-magenta);
-}
-
-.color-sample.yellow {
-    background-color: var(--track-yellow);
-}
-
-.color-sample.red {
-    background-color: var(--track-red);
 }

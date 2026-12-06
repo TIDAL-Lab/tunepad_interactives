@@ -458,85 +458,6 @@ class DAWWorkspace with ClockSubscriber {
     }
     _resizePlayline();
 
-    track.onEvent.listen((event) {
-      switch (event) {
-        case 'update':
-          autosave();
-          break;
-
-        // adjustments to pan / gain that require a local gadget save
-        case 'update-gadget':
-          autosaveGadget(track);
-          break;
-
-        case 'delete-track':
-          track.hidden = true;
-          _resizePlayline();
-          autosave();
-          dropbook.playbookLog
-              .logEvent(dropbook.project.id, 'daw-delete-track-playbook');
-          break;
-
-        case 'move-up':
-          int pos = max(0, track.order - 1);
-          tracks.remove(track);
-          tracks.insert(pos, track);
-          _reorder();
-          autosave();
-          dropbook.playbookLog
-              .logEvent(dropbook.project.id, 'daw-move-up-track-playbook');
-          break;
-
-        case 'move-down':
-          int pos = min(track.order + 1, tracks.length - 1);
-          tracks.remove(track);
-          tracks.insert(pos, track);
-          _reorder();
-          autosave();
-          dropbook.playbookLog
-              .logEvent(dropbook.project.id, 'daw-move-down-track-playbook');
-          break;
-
-        case 'drag-start':
-          container
-              .querySelector('.daw-tracks-row')
-              ?.children
-              .insert(track.order, track.spacer);
-          break;
-
-        case 'drag-move':
-          var target = _findInsertPoint(track);
-          if (target != null) {
-            tracks.remove(track);
-            tracks.insert(target.order, track);
-            _reorder();
-          }
-          break;
-
-        case 'drag-end':
-          track.spacer.remove();
-          autosave();
-          dropbook.playbookLog
-              .logEvent(dropbook.project.id, 'daw-drag-track-playbook');
-          break;
-
-        case 'solo':
-          tracks.forEach((t) {
-            t.soloMute = !t.solo;
-          });
-          break;
-
-        case 'unsolo':
-          int scount = 0;
-          for (DAWTrack t in tracks) {
-            scount += t.solo ? 1 : 0;
-          }
-          tracks.forEach((t) {
-            t.soloMute = (scount > 0 && !t.solo);
-          });
-          break;
-      }
-    });
   }
 
   void requestTrace(Gadget gadget, Function onDone) {
@@ -566,21 +487,6 @@ class DAWWorkspace with ClockSubscriber {
     loader.requestAudio(request);
   }
 
-  void _reorder() {
-    var p = container.querySelector('.daw-tracks-row');
-    p?.children.clear();
-
-    for (int i = 0; i < tracks.length; i++) {
-      tracks[i].order = i;
-      tracks[i].root.querySelector('.track-header-wrapper')?.style.zIndex =
-          '${10 + tracks.length - i}';
-      p?.append(tracks[i].root);
-      if (tracks[i].dragging) {
-        p?.append(tracks[i].spacer);
-      }
-    }
-    _resizePlayline();
-  }
 
   void _resizePlayline() {
     var first = null;
@@ -599,18 +505,6 @@ class DAWWorkspace with ClockSubscriber {
     }
   }
 
-  DAWTrack? _findInsertPoint(DAWTrack track) {
-    num y = track.root.getBoundingClientRect().top;
-    for (DAWTrack target in tracks) {
-      if (target != track && target.visible) {
-        var bcr = target.root.getBoundingClientRect();
-        num y0 = bcr.top + 5;
-        num y1 = bcr.top + bcr.height;
-        if (y > y0 && y < y1) return target;
-      }
-    }
-    return null;
-  }
 
   DAWTrack? switchTrack(DAWClip clip, num ty) {
     for (DAWTrack target in tracks) {
