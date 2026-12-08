@@ -20,16 +20,48 @@ body {
   font-weight: normal;
   font-style: normal;
 }
+
+tunepad-cell {
+    display: none;
+}
+
+tunepad-cell.popup {
+    display: block;
+    padding: 4rem 6rem;
+    position: absolute;
+    top: 3rem;
+    left: 5rem;
+    width: calc(100vw - 22rem);
+    height: calc(100vh - 14rem);
+    z-index: 100;
+    touch-action: none;
+    background-color: #fff;
+    box-shadow: 5px 5px 10px #0004;
+    border-radius: 20px;
+    max-width: 700px;
+}
+
+tunepad-cell::part(cell-menu) {
+    display: none;
+}
+
+tunepad-cell::part(theme-button) {
+    display: none;
+}
+
+tunepad-cell::part(timeline-mode-button) {
+    display: none;
+}
+
     </style>
 </head>
 <body>
-    <h1>Hello Test</h1>
 
 <tunepad-project name="Deep House Tutorial" uuid="deephouse" tempo="120">
     <track-workspace></track-workspace>
 <tunepad-cell-list>
 
-<tunepad-cell name="chords" uuid="chords" timeline="score" theme="light" class="tutorial music" patch="rhodes" autocompile="true">
+<tunepad-cell name="chords" uuid="chords" timeline="waveform" theme="light" class="tracks music" patch="rhodes" autocompile="false">
 /# define four deep house chords
 chord1 = [ 48, 55, 57, 60 ]
 chord2 = [ 48, 52, 55, 60 ]
@@ -41,21 +73,17 @@ play(chord2, beats = 4, volume=70)
 play(chord3, beats = 4, volume=70)
 play(chord4, beats = 4, volume=70)
 /
-/
-/
 </tunepad-cell>
-<h1>Kick Drums</h1>
-<p>Next layer in the classic house kick drums.</p>
-<tunepad-cell name="kicks" uuid="kicks" timeline="score" theme="light" class="tutorial music" patch="rock-drums" autocompile="true">
+
+<tunepad-cell name="kicks" uuid="kicks" timeline="score" theme="light" class="tracks music" patch="rock-drums" autocompile="true">
 /for i in range(4):
 /    play(0, beats = 0.5)
 /    play(0, beats = 0.5, volume = 30)
 /
 /
 </tunepad-cell>
-<h1>Snare Drums</h1>
-<p>Snares play on beats 2 and 4, but feel free to mix it up.</p>
-<tunepad-cell name="snare" uuid="snare" timeline="score" theme="light" class="tutorial music" patch="linndrum" autocompile="true">
+
+<tunepad-cell name="snare" uuid="snare" timeline="score" theme="light" class="tracks music" patch="linndrum" autocompile="true">
 rest(1)
 play(2)
 rest(1)
@@ -64,9 +92,8 @@ play(2)
 /
 /
 </tunepad-cell>
-<h1>Rhythmic chords</h1>
-<p>Echo the kick drums with rhythmic chords played on a percussive synth</p>
-<tunepad-cell name="keys" uuid="keys" theme="light" class="tutorial music" patch="party" timeline="midi" autocompile="true">
+
+<tunepad-cell name="keys" uuid="keys" theme="light" class="tracks music" patch="party" timeline="midi" autocompile="true">
 chord1 = [ 48, 55, 57, 60 ]
 chord2 = [ 48, 52, 55, 60 ]
 chord3 = [ 48, 53, 57, 60 ]
@@ -86,9 +113,8 @@ chord4 = [ 48, 50, 57, 60 ]
 /
 /
 </tunepad-cell>
-<h1>Arpeggios!</h1>
-<p>Climbing arpeggios start to bring this track to life!</p>
-<tunepad-cell name="arps" uuid="arps" timeline="score" theme="light" class="tutorial music" patch="soft-synth" autocompile="true">
+
+<tunepad-cell name="arps" uuid="arps" timeline="score" theme="light" class="tracks music" patch="soft-synth" autocompile="true">
 chord1 = [ 48, 55, 57, 60 ]
 chord2 = [ 48, 52, 55, 60 ]
 chord3 = [ 48, 53, 57, 60 ]
@@ -111,9 +137,8 @@ chord4 = [ 48, 50, 57, 60 ]
 /
 /
 </tunepad-cell>
-<h1>Bass</h1>
-<p>Add some depth with a simple bass line that plays the second note of each chord</p>
-<tunepad-cell name="bass" uuid="bass" timeline="waveform" theme="light" class="tutorial music" patch="electric-bass" autocompile="true">
+
+<tunepad-cell name="bass" uuid="bass" timeline="waveform" theme="light" class="tracks music" patch="electric-bass" autocompile="true">
 play(43, beats = 3)
 play(43, beats = 1)
 /
@@ -127,9 +152,8 @@ play(38, beats = 3)
 play(38, beats = 1)
 /
 </tunepad-cell>
-<h1>Hi-Hats</h1>
-<p>Add some texture with hi-hats</p>
-<tunepad-cell name="hats" uuid="hats" timeline="midi" theme="light" class="tutorial music" patch="808-drums" autocompile="true">
+
+<tunepad-cell name="hats" uuid="hats" timeline="midi" theme="light" class="tracks music" patch="808-drums" autocompile="true">
 /for i in range(8):
 /    play(4, beats = 0.25)
 /
@@ -141,9 +165,8 @@ play(38, beats = 1)
 /
 /
 </tunepad-cell>
-<h1>Snare Riser</h1>
-<p>Ready to build energy?? Try adding a snare drum riser!</p>
-<tunepad-cell name="riser" uuid="riser" timeline="midi" theme="light" class="tutorial music" patch="808-drums" autocompile="true">
+
+<tunepad-cell name="riser" uuid="riser" timeline="midi" theme="light" class="tracks music" patch="808-drums" autocompile="true">
 /for i in range(8):
 /    play(2)
 /
