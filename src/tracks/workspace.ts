@@ -12,50 +12,30 @@
  */
 
 import styles from './workspace.module.css' with { type: 'css' };
+import cssDefs from './definitions.module.css' with { type: 'css'};
+
 import html from './workspace.module.html';
 
 import { Track } from './track';
 import { TrackMenuStyles } from './menu';
+import { TrackRuler } from './ruler';
 
-/**
- * ## TunePad code cell.
- * ```html
- * <tunepad-cell
- *    uuid = "{{ database UUID }}"
- *    name = "{{ valid python file }}"
- *    saved = "{{ date }}"
- *    readonly = "false"
- *    autocompile = "false"
- *    theme = "dark | light"
- *    timeline = "midi" | "waveform" | "score" | "canvas" | "none"
- *    patch = "grand-piano"
- *    canvas = "{{ canvas element selector }}"
- *    host = "https://api.tunepad.com"
- *    font-size = "13px"
- *    midi-out = "false"
- *    mini-in = "false">
- * playNote(30)  # default Python code here...
- * </tunepad-cell>
- * ```
- */
 export interface TunePadCell {
     get uuid() : string;
     get code() : string;
     get durationMeasures() : number;
-
-    // EVENTS
-    // 'update-cell' --> code
-
-    // FIXME
-    // need a recompiled event
 }
 
+
+export interface TunePadProject {
+    get beatsPerMeasure() : number;
+    get bpm() : number;
+}
 
 export interface MusicTrace {
     get length(): number;
     get isEmpty(): boolean;
     get beats(): number;
-    //*[Symbol.iterator](): Iterator<TraceEvent>;
     get minNote() : number;
     get minOctave(): number;
     get maxNote(): number;
@@ -75,23 +55,51 @@ export class TrackWorkspace extends HTMLElement {
 
     static readonly ELEMENT = "track-workspace";
 
-    static observedAttributes = [ ];
+    static observedAttributes = [ "zoom" ];
 
     private root : ShadowRoot;
     private observer : MutationObserver;
+    private project : TunePadProject;
 
-    get maxBeats(): number { return 50; }
-    get playhead(): number { return 4.0; }
-    get pixelsPerBeat(): number { return 50; }
+    private ph = 4.0;
+    get playhead(): number { return this.ph; }
+    set playhead(p : number) {
+        this.ph = p;
+        this.movePlayline();
+    }
+
+    get pixelsPerBeat(): number { return Math.round(8 + this.zoomFactor * 100); }
+
+    get pixelsPerBar(): number { return this.pixelsPerBeat * this.beatsPerMeasure; }
+
     get readonly(): boolean { return false; }
+
+    get bpm(): number { return this.project.bpm; }
+
+    get beatsPerMeasure(): number { return this.project.beatsPerMeasure; }
+
+    get bars(): number { return 30; } //return this.project.bars; }
+    
+    get maxBeats(): number { return this.bars * this.beatsPerMeasure; }
+
+    get pixelWidth() : number { return this.maxBeats * this.pixelsPerBeat; }
+
+    /** STATE: zoom factor */
+    get zoomFactor() : number { return this.attribToNum('zoom', 0.5); }
+    set zoomFactor(z : number) {
+        this.setAttribute('zoom', `${z}`);
+        const zslider = this.root.querySelector('#zoom-level') as HTMLInputElement;
+        zslider.value = `${Math.round(z * 10)}`;
+    }
 
 
     constructor() {
         super();
         this.root = this.attachShadow({ mode: 'open' });
-        this.root.adoptedStyleSheets.push(styles);
+        this.root.adoptedStyleSheets.push(cssDefs, styles);
         this.root.innerHTML = html;
         this.observer = new MutationObserver(this.projectUpdated);
+        this.project = document.querySelector('tunepad-project') as unknown as TunePadProject;
     }
 
 
@@ -122,13 +130,53 @@ export class TrackWorkspace extends HTMLElement {
     async connectedCallback() {
         const project = this.root.host.parentElement as HTMLElement;
         this.observer.observe(project, { childList: true, subtree: true, attributes: true });
+
+        const zslider = this.root.querySelector('#zoom-level') as HTMLInputElement;
+        zslider.addEventListener('input', e => { this.zoom(); });
+
+        const ruler = this.root.querySelector('track-ruler') as TrackRuler;
+        ruler.addEventListener('move', e => {
+            // this.pause();
+            this.playhead = (e as CustomEvent).detail.value;
+        });
+
+        ruler.addEventListener('scrub', e => {
+            const delta = (e as CustomEvent).detail.value;
+            this.playhead += delta;
+            /*
+                this.pause();
+                if (context != null) {
+                    num duration = 0.2;
+                    if (duration > 0) {
+                        tracks.forEach((track) {
+                            track.scrubAudio(playhead, duration, context!.destination!);
+                        });
+                    }
+                }
+            */
+        });
+
+        this.root.querySelector('#daw')?.addEventListener('pointerdown', e => {
+            this.classList.remove('editing');
+            document.querySelectorAll('tunepad-cell').forEach(cell => {
+                cell.classList.remove('popup');
+            });
+        });
+
+        this.movePlayline();
     }
+
 
     disconnectedCallback() {
         this.observer.disconnect();
     }
 
-    attributeChangedCallback(name : string, oldValue : string, newValue : string) {  }
+    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
+        if (oldValue === newValue) return;
+        if (name === 'zoom') {
+            this.zoomFactor = (toNum(newValue, 0.5));
+        }
+    }
 
 
     private updateTrack(cell : Node) {
@@ -192,6 +240,18 @@ export class TrackWorkspace extends HTMLElement {
         }   
     }
 
+    private zoom() {
+        var z = this.root.querySelector('#zoom-level') as HTMLInputElement;
+        this.zoomFactor = toNum(z.value, 5) / 10;
+        (this.root.querySelector('track-ruler') as TrackRuler).onZoom();
+        const tracks = this.root.querySelectorAll('track-track').forEach(t => {
+            (t as Track).onZoom();
+        });
+        this.movePlayline();
+        this.emitUpdate('zoom');
+    }
+
+
     moveTrackUp(track : Track) {
         const tracks = this.root.querySelectorAll('track-track');
         const container = this.root.querySelector('.tracks-row') as HTMLElement;
@@ -222,27 +282,21 @@ export class TrackWorkspace extends HTMLElement {
         }
     }
 
-    /*
-    private reorder() {
-        const p = this.root.querySelector('.tracks-row') as HTMLElement;
-        const tracks = this.root.querySelectorAll('track-track');
-
-
-        p.innerHTML = '';
-        for (let i=0; i < TrackMenuStyles.)
-
-    for (int i = 0; i < tracks.length; i++) {
-      tracks[i].order = i;
-      tracks[i].root.querySelector('.track-header-wrapper')?.style.zIndex =
-          '${10 + tracks.length - i}';
-      p?.append(tracks[i].root);
-      if (tracks[i].dragging) {
-        p?.append(tracks[i].spacer);
-      }
+    private movePlayline() {
+        const ruler = this.root.querySelector('track-ruler') as TrackRuler;
+        const playline = this.root.querySelector('.playline') as HTMLDivElement;
+        const bcr = ruler.getBoundingClientRect();
+        playline.style.left = `${bcr.left + this.playhead * this.pixelsPerBeat - 9}px`;
     }
-    _resizePlayline();
-    }    
-    */
+
+
+    private emitUpdate(action : string, value : any = null) {
+        this.dispatchEvent(new CustomEvent("update", {
+            bubbles: false,
+            composed: true,
+            detail: { action, value }
+        }));
+    }
 
     /**
      * For track recording when a track is being dragged or dropped
@@ -268,6 +322,13 @@ export class TrackWorkspace extends HTMLElement {
         */
     }
 
+    private attribToNum(attrib : string, defValue : number) {
+        if (this.hasAttribute(attrib)) {
+            return toNum(this.getAttribute(attrib), defValue);
+        } else {
+            return defValue;
+        }
+    }
 
 
 /*

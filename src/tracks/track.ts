@@ -27,6 +27,7 @@ interface TunePadCell {
     setAttribute(attrib: string, value: string) : void;
     hasAttribute(attrib: string) : boolean;
     getAttribute(attrib: string) : string | null;
+    recompile() : void;
 }
 
 export interface WaveformData {
@@ -169,6 +170,7 @@ export class Track extends HTMLElement {
         // created from a corresponding tunepad-cell element
         this.cell = (document.querySelector(`tunepad-cell[uuid="${this.getAttribute('uuid')}"]`) as unknown) as TunePadCell;
 
+        // --------- DEFAULT CLIP ------------
         // create a default track-clip
         // eventually only do this once when the cell is created?
         (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
@@ -177,11 +179,23 @@ export class Track extends HTMLElement {
         }, { once: true });
 
 
+        // --------- TIMELINE ------------
+        const timeline = this.root.querySelector('.track-timeline') as HTMLElement;
+        timeline.style.width = `${this.workspace.pixelWidth}px`;
+
+
         // --------- CONTEXT MENU ------------
-       this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
+        this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
             const action = (e as CustomEvent).detail.action;
             console.log(action);
             switch (action) {
+                case 'edit-cell':
+                    this.workspace.classList.add('editing');
+                    (this.cell as unknown as HTMLElement).classList.add('popup');
+                    (this.cell as unknown as HTMLElement).setAttribute('track-color', this.color);
+                    this.cell.recompile();
+                    break;
+
                 case 'hide-track':
                     this.hidden = true;
                     this.emitUpdate('hide');
@@ -376,15 +390,21 @@ export class Track extends HTMLElement {
         return copy;
     }
 
+    onZoom() {
+        if (!this.hidden) {
+            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+        }
+        const timeline = this.root.querySelector('.track-timeline') as HTMLElement;
+        timeline.style.width = `${this.workspace.pixelWidth}px`;
+    }
+
+
     private setColor(c : TrackColor) {
         this.color = c;
         this.removeAttribute('default-color');
         this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
     }
 
-    private moveDown() {
-        this.emitUpdate('move-down');
-    }
 
     private emitUpdate(action : string, value : any = null) {
         this.dispatchEvent(new CustomEvent("update", {
@@ -609,28 +629,6 @@ class DAWTrack {
     }
   }
 
-  void onZoomStart() {
-    if (!hidden) waveform.clear();
-  }
-
-  void onZoomEnd() {
-    if (!hidden) {
-      _generateWaveform();
-      clips.forEach((c) {
-        c.redraw();
-      });
-    }
-  }
-
-  void onZoom() {
-    if (!hidden) {
-      clips.forEach((c) {
-        c.redraw();
-      });
-      root.querySelector('.track-timeline')?.style.width =
-          '${workspace.pixelWidth}px';
-    }
-  }
 
   void onResize() {
     root.querySelector('.track-timeline')?.style.width =

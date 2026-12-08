@@ -15,40 +15,11 @@
 /*
 
 class DAWWorkspace with ClockSubscriber {
-  late DAWRuler ruler;
-
-  List<DAWTrack> tracks = [];
-
-  late Datastore datastore;
 
   late Element container;
 
-  /// music traces generated from python compile
-  Map<Gadget, Map> traces = {};
-
-  Project project = Project(-1);
-
-  Synthesizer synth = Synthesizer();
-
-  num zoomFactor = 0.5;
-
-  int get bpm => project.bpm;
-
   PlayClock get clock => project.clock;
 
-  int get beatsPerMeasure => clock.beatsPerMeasure;
-
-  String get key => clock.key;
-
-  int get pixelsPerBeat => (8 + zoomFactor * 100).round();
-
-  int get pixelsPerBar => pixelsPerBeat * beatsPerMeasure;
-
-  int get bars => project.bars;
-
-  int get maxBeats => bars * beatsPerMeasure;
-
-  num get pixelWidth => bars * beatsPerMeasure * pixelsPerBeat;
 
   num get playhead => clock.beats;
   set playhead(num ph) {
@@ -57,16 +28,6 @@ class DAWWorkspace with ClockSubscriber {
   }
 
   final Dropbook dropbook;
-
-  /// compiler to convert python code into trace objects
-  AudioLoadingService get loader => dropbook.loader;
-  NamespaceManager get namespace => dropbook.namespace;
-  PythonCompiler get compiler => dropbook.compiler;
-
-  /// python boilerplate code passed to the compiler
-  static String? boilerplate;
-  static String? chord_module;
-  static String? constant_module;
 
   AudioContext? get context => clock.context;
 
@@ -78,50 +39,13 @@ class DAWWorkspace with ClockSubscriber {
   List prevTracks = [];
 
   DAWWorkspace(this.dropbook, this.datastore) {
-    this.container = querySelector('#daw') ?? DivElement();
-    this.container.id = 'daw';
-
-    datastore.onCreated.listen(onCreated);
-    datastore.onUpdated.listen(onUpdated);
-    datastore.onDeleted.listen(onDeleted);
-
-    this.ruler = DAWRuler(this);
-    ruler.onMove.listen((p) {
-      pause();
-      playhead = p;
-    });
-    ruler.onScrub.listen((delta) {
-      pause();
-      if (context != null) {
-        num duration = 0.2;
-        if (duration > 0) {
-          tracks.forEach((track) {
-            track.scrubAudio(playhead, duration, context!.destination!);
-          });
-        }
-      }
-      playhead += delta;
-    });
 
     container.querySelector('.add-track-button')?.onClick.listen((e) {
       if (!dropbook.readonly) {
         _showTrackSelector();
       }
     });
-    document.onMouseDown.listen((e) {
-      //DropdownMenu.closeAllMenus();
-      // lowlightAllClips();
-    });
 
-    querySelector('#zoom-level')?.onMouseDown.listen((e) {
-      zoomStart();
-    });
-    querySelector('#zoom-level')?.onMouseUp.listen((e) {
-      zoomEnd();
-    });
-    querySelector('#zoom-level')?.onInput.listen((e) {
-      zoom();
-    });
     querySelector('#daw-play-button')?.onClick.listen((e) {
       play();
     });
@@ -177,34 +101,6 @@ class DAWWorkspace with ClockSubscriber {
     }
   }
 
-
-  void onCreated(DatastoreEvent event) async {
-    // gadget added to the project ... create a new track
-    if (event.target is Gadget && isLoaded) {
-      Gadget gadget = event.target as Gadget;
-      if (gadget.isPlayable) {
-        DAWTrack track = DAWTrack(gadget, this, {});
-        addTrack(track);
-        Dialog.message('New track added.');
-      }
-    }
-  }
-
-
-  void onDeleted(DatastoreEvent event) {
-    if (event.target is Gadget) {
-      Gadget gadget = event.target as Gadget;
-      for (DAWTrack track in tracks) {
-        if (track.gadget.id == gadget.id) {
-          track.pause();
-          tracks.remove(track);
-          track.root.remove();
-          autosave();
-          _resizePlayline();
-        }
-      }
-    }
-  }
 
   bool get isPlaying => (clock.isPlaying(this));
 
@@ -296,31 +192,6 @@ class DAWWorkspace with ClockSubscriber {
     return (getTrack(gadget) != null);
   }
 
-  void zoomStart() {
-    ruler.onZoomStart();
-    tracks.forEach((t) {
-      t.onZoomStart();
-    });
-  }
-
-  void zoomEnd() {
-    ruler.onZoomEnd();
-    tracks.forEach((t) {
-      t.onZoomEnd();
-    });
-    autosave();
-  }
-
-  void zoom() {
-    var z = querySelector('#zoom-level') as InputElement?;
-    if (z != null) {
-      zoomFactor = toNum(z.value, 5) / 10;
-      ruler.onZoom();
-      tracks.forEach((t) {
-        t.onZoom();
-      });
-    }
-  }
 
   void autosave() async {
     if (project.id >= 0) {
@@ -488,39 +359,7 @@ class DAWWorkspace with ClockSubscriber {
   }
 
 
-  void _resizePlayline() {
-    var first = null;
-    var last = null;
-    for (DAWTrack track in tracks) {
-      if (track.visible && first == null) first = track;
-      if (track.visible) last = track;
-    }
-    if (first != null && last != null) {
-      var a = first!.root.getBoundingClientRect();
-      var b = last!.root.getBoundingClientRect();
-      container.querySelector('.playline')?.style.height =
-          '${(b.top + b.height) - a.top}px';
-    } else {
-      container.querySelector('.playline')?.style.height = '100px';
-    }
-  }
 
-
-  DAWTrack? switchTrack(DAWClip clip, num ty) {
-    for (DAWTrack target in tracks) {
-      if (target.visible) {
-        var bcr = target.root.getBoundingClientRect();
-        if (ty >= bcr.top && ty <= bcr.top + bcr.height) return target;
-      }
-    }
-    return null;
-  }
-
-  void lowlightAllClips() {
-    tracks.forEach((track) {
-      track.lowlightAllClips();
-    });
-  }
 
   bool _isTrackVisible(Gadget gadget) {
     for (DAWTrack track in tracks) {

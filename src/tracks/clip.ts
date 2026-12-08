@@ -11,10 +11,7 @@ import { toNum } from './workspace';
 import { showMessageDialog } from './dialogs';
 
 /**
- * TODO:
- *   * deal with readonly!
- *   * when you change an instrument regenerate waveform and change track color
- *   * difference between instrument-default color and user set color state
+ * TrackClip
  */
 export class TrackClip extends HTMLElement {
 

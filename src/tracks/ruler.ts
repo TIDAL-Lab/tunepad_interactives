@@ -1,110 +1,114 @@
 /*
  * TunePad
- *
- * Michael S. Horn
- * Northwestern University
- * michael-horn@northwestern.edu
- * Copyright 2022, Michael S. Horn
- *
- * This project was funded by the National Science Foundation (grant DRL-1612619).
- * Any opinions, findings and conclusions or recommendations expressed in this
- * material are those of the author(s) and do not necessarily reflect the views
- * of the National Science Foundation (NSF).
  */
 
-/*
-class DAWRuler {
+import { TrackWorkspace } from "./workspace";
 
-  /// parent workspace
-  final DAWWorkspace workspace;
+export class TrackRuler extends HTMLElement {
 
-  /// parent element for the ruler
-  DivElement root = DivElement();
+    static readonly ELEMENT = "track-ruler";
 
-  /// graspable playhead handle
-  DivElement shuttle = DivElement() .. className = "shuttle";
+    private workspace! : TrackWorkspace;
 
-  /// event streams
-  StreamController<num> _scrub_stream = StreamController<num>.broadcast();
-  Stream<num> get onScrub => _scrub_stream.stream;
+    /** parent element for the ruler */
+    private root : HTMLDivElement;
 
-  StreamController<num> _move_stream = StreamController<num>.broadcast();
-  Stream<num> get onMove => _move_stream.stream;
-
-  /// how many bars showing currently
-  int currentBars = -1;
+    /** graspable playhead handle */
+    private shuttle : HTMLDivElement;
 
 
-  DAWRuler(this.workspace) {
-    this.root = querySelector('.daw-ruler') as DivElement;
-    shuttle.innerHtml = '<i class="fas fa-caret-down"></i><div class="playline"></div>';
-    redraw();
+    constructor() {
+        super();
+        this.root = document.createElement('div');
+        this.root.className = 'daw-ruler';
 
-    bool _down = false;
-    num _lastX = 0;
-    num pos = 0;
+        this.shuttle = document.createElement('div');
+        this.shuttle.className = 'shuttle';
 
-    root.onMouseDown.listen((e) {
-      var bcr = root.getBoundingClientRect();
-      var offset = max(0, e.client.x - bcr.left);
-      _move_stream.add(offset / workspace.pixelsPerBeat);
-    });
-
-    shuttle.onMouseDown.listen((e) {
-      _down = true;
-      _lastX = e.client.x;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-    });
-    document.onMouseMove.listen((e) {
-      if (_down) {
-        num deltaX = e.client.x - _lastX;
-        _scrub_stream.add(deltaX / workspace.pixelsPerBeat);
-        _lastX += deltaX;
-      }
-    });
-    document.onMouseUp.listen((e) {
-      _down = false;
-    });
-  }
-
-  void reposition() {
-    shuttle.style.left = '${workspace.playhead * workspace.pixelsPerBeat - 6.5}px';
-  }
-
-  void onZoomStart() { }
-
-  void onZoomEnd() { redraw(); }
-
-  void onZoom() { redraw(); }
-
-  void onResize() { redraw(); }
-
-  void redraw() {
-    root.children.clear();
-    root.style.width = '${workspace.pixelWidth}px';
-    currentBars = workspace.bars;
-    for (int i=0; i<workspace.bars; i++) {
-      DivElement marker = DivElement()
-      .. className = 'bar-marker'
-      //.. innerHtml = '${i + 1}'
-      .. style.width = '${workspace.pixelsPerBar}px';
-      root.append(marker);
-      for (int b=0; b<workspace.beatsPerMeasure; b++) {
-        DivElement m2 = DivElement()
-        .. className = 'beat-marker'
-        .. style.width = '${workspace.pixelsPerBeat}px'
-        .. attributes['draggable'] = 'false';
-        marker.append(m2);
-      }
-      DivElement label = DivElement()
-      .. className = 'bar-label'
-      .. innerHtml = '${i + 1}'
-      .. attributes['draggable'] = 'false';
-      marker.append(label);
+        this.append(this.root);
     }
-    root.append(shuttle);
-    reposition();
-  }
+
+
+    connectedCallback() {
+        this.workspace = document.querySelector('track-workspace') as TrackWorkspace;
+
+        this.redraw();
+
+        let down = false;
+        let lastX = 0;
+        let pos = 0;
+
+        this.root.addEventListener('pointerdown', e => {
+            const bcr = this.root.getBoundingClientRect();
+            const offset = Math.max(0, e.clientX - bcr.left);
+            this.emitEvent('move', offset / this.workspace.pixelsPerBeat);
+            this.reposition();
+        });
+
+        this.shuttle.addEventListener('pointerdown', e => {
+            down = true;
+            lastX = e.clientX;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        });
+
+        document.addEventListener('pointermove', e => {
+            if (down) {
+                const deltaX = e.clientX - lastX;
+                this.emitEvent('scrub', deltaX / this.workspace.pixelsPerBeat);
+                this.reposition();
+                lastX += deltaX;
+            }
+        });
+
+        document.addEventListener('pointerup', e => {
+            down = false;
+        })
+    }
+
+
+    private reposition() {
+        this.shuttle.style.left = `${this.workspace.playhead * this.workspace.pixelsPerBeat - 15}px`;
+    }
+
+    onZoom() { this.redraw(); }
+
+    onResize() { this.redraw(); }
+
+
+    private emitEvent(action : "scrub" | "move", value : number) {
+        this.dispatchEvent(new CustomEvent(action, {
+            bubbles: false,
+            composed: true,
+            detail: { value }
+        }));
+    }
+
+    private redraw() {
+        this.root.innerHTML = '';
+        this.root.style.width = `${this.workspace.pixelWidth}px`;
+
+        for (let i=0; i<this.workspace.bars; i++) {
+            const marker = document.createElement('div');
+            marker.className = 'bar-marker';
+            marker.style.width = `${this.workspace.pixelsPerBar}px`;
+            this.root.append(marker);
+
+            for (let b=0; b<this.workspace.beatsPerMeasure; b++) {
+                const m2 = document.createElement('div');
+                m2.className = 'beat-marker';
+                m2.style.width = `${this.workspace.pixelsPerBeat}px`;
+                m2.setAttribute('draggable', 'false');
+                marker.append(m2);
+            }
+
+            const label = document.createElement('div');
+            label.className = 'bar-label';
+            label.innerHTML = `${i + 1}`;
+            label.setAttribute('draggable', 'false');
+            marker.append(label);
+        }
+        this.root.append(this.shuttle);
+        this.reposition();
+    }
 }
-*/
