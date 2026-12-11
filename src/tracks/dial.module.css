@@ -1,0 +1,64 @@
+.track-dial {
+    width: 2.5em;
+    margin-left: 0.3em;
+    touch-action: none;
+    margin-right: 0.3em;
+    user-select: none;
+    position: relative;
+    top: -5px;
+}
+
+.track-dial .dial-track {
+    fill: none;
+    stroke: #dee2e9;
+    stroke-width: 8px;
+}
+
+.dial-track-fill {
+    fill: none;
+    stroke: var(--track-green);
+    stroke-width: 10px;
+}
+
+:host(.blue) .dial-track-fill {
+    stroke: var(--track-blue);
+}
+
+:host(.red) .dial-track-fill {
+    stroke: var(--track-red);
+}
+
+:host(.green) .dial-track-fill {
+    stroke: var(--track-green);
+}
+
+:host(.yellow) .dial-track-fill {
+    stroke: var(--track-yellow);
+}
+
+:host(.magenta) .dial-track-fill {
+    stroke: var(--track-magenta);
+}
+
+:host(.orange) .dial-track-fill {
+    stroke: var(--track-orange);
+}
+
+.dial-knob {
+    fill: var(--track-text-color);
+}
+
+.dial-pointer {
+    stroke: white;
+    stroke-width: 5;
+}
+
+.dial-text {
+    text-anchor: middle;
+    font-size: 25px;
+    font-weight: 700;
+    dominant-baseline: middle;
+    user-select: none;
+    fill: var(--track-text-color);
+}
+

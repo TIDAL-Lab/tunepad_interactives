@@ -1,0 +1,17 @@
+ *   * deal with readonly clips
+ *   * when you change an instrument regenerate waveform and change track color
+ *   * difference between instrument-default color and user set color state
+
+
+Save / restore
+Editing music
+Add track
+Don't render audio and waveforms when DAW isn't visible
+Render extra measure of audio after end of clip??
+No tracks shown text
+Show / Hide Tracks button
+Add track button
+
+Add clip menu item for tracks
+
+Big Pan volume adjustment labels
