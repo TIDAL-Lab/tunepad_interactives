@@ -8,6 +8,7 @@ import cssDefs from './definitions.module.css' with { type: 'css'};
 import { TrackMenuStyles } from './menu';
 import { TrackClip } from './clip';
 import { TrackWorkspace, toNum } from './workspace';
+import { TrackDial } from './dial';
 
 export type TrackColor = "blue" | "red" | "green" | "yellow" | "orange" | "magenta";
 export const ValidColors = [ "blue", "red", "green", "yellow", "orange", "magenta" ];
@@ -24,6 +25,7 @@ interface TunePadCell {
     beatsPerSec : number;
     secsPerBeat : number;
     generateWaveform(increment : number, progress : () => void) : Promise<any>;
+    generateAudio(progress : (perc : number) => void) : Promise<GrowableAudioBuffer>;
     setAttribute(attrib: string, value: string) : void;
     hasAttribute(attrib: string) : boolean;
     getAttribute(attrib: string) : string | null;
@@ -45,6 +47,14 @@ export interface WaveformData {
     get wavepath() : SVGPathElement;
 
     draw(ctx: CanvasRenderingContext2D, startX: number, centerY: number, pixelsPerSec: number, height: number) : void;
+}
+
+export interface GrowableAudioBuffer {
+    toAudioBuffer() : AudioBuffer;
+    toWAV() : Uint8Array;
+    downloadWAV(filename : string) : void;
+    toWAVBase64() : string;
+    toWaveform() : WaveformData;
 }
 
 export interface MusicTrace {
@@ -86,6 +96,18 @@ export class Track extends HTMLElement {
     }
     set color(c : TrackColor) { this.setAttribute('color', c); }
 
+    get icon() : string {
+        switch (this.color) {
+            case "blue": return "piano";
+            case "red": return "microphone";
+            case "green": return "drums";
+            case "yellow": return "sample";
+            case "orange": return "guitar";
+            case "magenta": return "bass";
+            default: return "piano";
+        }
+    }
+
     /** current zoom level */
     get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
 
@@ -97,6 +119,9 @@ export class Track extends HTMLElement {
 
     /** is this track readonly? */
     get readonly(): boolean { return this.cell.getAttribute('readonly') === 'true'; }
+
+    /** audio buffer for playback */
+    buffer? : GrowableAudioBuffer;
 
     /** waveform data for visualization */
     waveform? : WaveformData;
@@ -134,6 +159,16 @@ export class Track extends HTMLElement {
 
     /** muted or solo-muted and not soloed */
     get silenced() : boolean { return (this.mute || this.soloMute) && !this.solo; }
+
+    /** pan setting from dial */
+    get pan() { return toNum(this.root.querySelector('#pan-dial')?.getAttribute('value'), 0.0); }
+
+    /** gain setting from dial */
+    get gain() {
+        const v = toNum(this.root.querySelector('#vol-dial')?.getAttribute('value'), 0.8);
+        return v;
+        //return Math.max(-100, valueTodB(v));
+    }
 
     /** audio chain for this track */
     muteNode? : GainNode;
@@ -220,6 +255,10 @@ export class Track extends HTMLElement {
                     this.setColor(action.substring(6));
                     this.emitUpdate('color');
                     return;
+
+                case 'download-audio':
+                    this.buffer?.downloadWAV(`${this.name}.wav`);
+                    break;
             }
         });
 
@@ -248,18 +287,21 @@ export class Track extends HTMLElement {
 
         // --------- CELL RECOMPILE ------------
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
-            if (!this.hasAttribute('color')) this.setAttribute('default-color', this.color);
+            this.setDefaultColor();
             this.setName(this.name);
 
             this.trace = (e as CustomEvent).detail.trace;
-            this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
+            this.buffer = await this.cell.generateAudio((perc : number) => { });
+            //this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
+            this.waveform = this.buffer.toWaveform();
+
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
 
 
         // --------- CELL UPDATE ------------
         (this.cell as unknown as HTMLElement).addEventListener('update', e => {
-            if (!this.hasAttribute('color')) this.setAttribute('default-color', this.color);
+            this.setDefaultColor();
             this.setName(this.name);
             this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         });
@@ -274,6 +316,39 @@ export class Track extends HTMLElement {
                 if (e.key === "Enter") nameInput.blur();
             });
         }
+
+        // ----------- PAN DIAL -----------
+        const panDial = this.root.querySelector('track-dial#pan-dial') as TrackDial;
+        panDial.addEventListener('adjusted', e => {
+            let v = (e as CustomEvent).detail.value;
+            const dir = (v < 0) ? 'L' : 'R';
+            v = Math.round(Math.abs(v) * 100);
+            panDial.setAttribute('name', v === 0 ? 'BAL' : `${v}% ${dir}`);
+            this.panNode?.pan.setValueAtTime(this.pan, 0);
+        });
+
+        panDial.addEventListener('changed', e => {
+            panDial.setAttribute('name', 'PAN');
+            if (!this.readonly) this.emitUpdate('pan', this.pan);
+        });
+
+        // ----------- GAIN DIAL -----------
+        const gainDial = this.root.querySelector('track-dial#gain-dial') as TrackDial;
+        gainDial.addEventListener('adjusted', e => {
+            const v = (e as CustomEvent).detail.value;
+            const dB = valueTodB(v);
+            const name = `${(dB < -60) ? -60 : dB.toFixed(1)} dB`;
+            gainDial.setAttribute('name', `${Math.round(v * 100)}%`);
+            this.gainNode?.gain.setValueAtTime(this.gain, 0.8);
+            //gainDial.setAttribute('name', name);
+            //this.gainNode?.gain.setValueAtTime(dBToGain(this.gain), 0);
+        });
+
+        gainDial.addEventListener('changed', e => {
+            gainDial.setAttribute('name', 'VOL');
+            if (!this.readonly) this.emitUpdate('gain', this.gain);
+        });
+
 
         // ---------- REORDER ----------
         if (!this.readonly) {
@@ -403,8 +478,16 @@ export class Track extends HTMLElement {
         this.color = c;
         this.removeAttribute('default-color');
         this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+        this.root.querySelectorAll('track-dial').forEach(d => d.className = c);
     }
 
+    private setDefaultColor() {
+        if (!this.hasAttribute('color')) {
+            this.setAttribute('default-color', this.color);
+            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+            this.root.querySelectorAll('track-dial').forEach(d => d.className = this.color);
+        }
+    }
 
     private emitUpdate(action : string, value : any = null) {
         this.dispatchEvent(new CustomEvent("update", {
@@ -467,66 +550,27 @@ export class Track extends HTMLElement {
     }
 }
 
+
+function dBToGain(dB : number) { return clamp(Math.pow(10, dB / 20), 0.0, 3.5); }
+function gainTodB(gain : number) { return 20 * Math.log(gain) / Math.LN10; }
+function dBToValue(dB : number) { return Math.pow(10, dB / 40) / 1.78; }
+function gainToValue(gain : number) { return dBToValue(gainTodB(gain)); }
+function valueTodB(value : number) { return 40 * Math.log(1.78 * value) / Math.LN10; }
+function valueToGain(value : number) { return dBToGain(valueTodB(value)); }
+
+function clamp(v : number, minV : number, maxV : number) {
+    return Math.max(minV, Math.min(maxV, v));
+}
+
+
 /*
 
 class DAWTrack {
 
 
-  /// musical trace generated by python code from gadget
-  Trace trace = Trace();
-
-  /// audio buffer and waveform
-  GrowableAudioBuffer buffer = GrowableAudioBuffer();
-
-  List<List<num>> waveform = [];
-
   /// was audio successfully generated from compiled code?
   bool _loaded = false;
   bool get isLoaded => _loaded;
-
-  /// parent element for this track
-  DivElement root = DivElement();
-
-  /// pan settings
-  num get pan => panDial.value;
-  set pan(num p) {
-    panDial.value = p.clamp(-1.0, 1.0);
-  }
-
-  TimelineDial panDial = TimelineDial('PAN')
-    ..minValue = -1
-    ..maxValue = 1
-    ..value = 0
-    ..centered = true;
-
-  /// gain settings
-  num get gain => max(-100, valueTodB(gainDial.value));
-  set gain(num g) {
-    gainDial.value = dBToValue(g);
-  }
-
-  TimelineDial gainDial = TimelineDial('VOL')..value = dBToValue(0.0);
-
-  /// track name (replace with gadget name)
-  String name = 'New Track';
-
-  /// one of blue, red, green, yellow, orange, magenta
-  String get color => _color;
-  set color(String s) {
-    if (TRACK_COLORS.contains(s)) {
-      _color = s;
-      root.classes.clear();
-      root.classes.add('daw-track');
-      root.classes.add(s);
-      if (hidden) root.classes.add('hidden');
-    }
-  }
-
-  String _color = 'green';
-
-  /// event stream
-  StreamController<String> _event_stream = StreamController<String>.broadcast();
-  Stream<String> get onEvent => _event_stream.stream;
 
 
 
@@ -630,10 +674,6 @@ class DAWTrack {
   }
 
 
-  void onResize() {
-    root.querySelector('.track-timeline')?.style.width =
-        '${workspace.pixelWidth}px';
-  }
 
   void onGadgetUpdate(Gadget updated) {
     this.name = toStr(updated.name, name);
@@ -657,77 +697,12 @@ class DAWTrack {
   }
 
   void _init() {
-    //---------------------------------------------------
-    // PAN DIAL
-    //---------------------------------------------------
-    panDial.onAdjusted = (d, v) {
-      if (!workspace.dropbook.readonly) {
-        String dir = (v < 0) ? 'L' : 'R';
-        v = (v.abs() * 100).round();
-        d.label = (v == 0) ? 'BAL' : '$v% $dir';
-        panNode?.pan?.setValueAtTime(pan, 0);
-      }
-    };
-
-    panDial.onChanged = (d, v) {
-      if (!workspace.dropbook.readonly) {
-        d.label = 'PAN';
-        gadget.idata['pan'] = v;
-        _event_stream.add('update-gadget');
-      }
-    };
-
-    //---------------------------------------------------
-    // VOL DIAL
-    //---------------------------------------------------
-    gainDial.onAdjusted = (d, v) {
-      if (!workspace.dropbook.readonly) {
-        num dB = valueTodB(v);
-        d.label = '${(dB < -60) ? -60 : dB.toStringAsFixed(1)} dB';
-        gainNode?.gain?.setValueAtTime(dBToGain(dB), 0);
-      }
-    };
-    gainDial.onChanged = (d, v) {
-      if (!workspace.dropbook.readonly) {
-        d.label = 'VOL';
-        gadget.idata['gain'] = valueToGain(v);
-        _event_stream.add('update-gadget');
-      }
-    };
-
-    //---------------------------------------------------
-    // Instantiate HTML from template
-    //---------------------------------------------------
-    var template = (querySelector('#track-template') as TemplateElement?);
-    var frag = (template?.content?.clone(true) as DocumentFragment?);
-    var el = frag?.querySelector('.daw-track');
-    if (el is DivElement) this.root = el;
 
     // set visibility of this track
     if (hidden) root.classes.add('hidden');
 
     root.querySelector('.track-timeline')?.style.width =
         '${workspace.pixelWidth}px';
-
-    panDial.buildUI(root.querySelector('.track-pan-container'));
-    gainDial.buildUI(root.querySelector('.track-volume-container'));
-
-
-    //---------------------------------------------------
-    // Track dropdown menu
-    //---------------------------------------------------
-    DropdownMenu.arm(root.querySelector('.track-menu-container'), (m) {
-      if (!workspace.dropbook.readonly) {
-        String command = m.dataset['command'] ?? '';
-        if (command.startsWith('color-')) {
-          color = command.substring(6);
-          _event_stream.add('update');
-        } else {
-          _event_stream.add(command);
-        }
-      }
-    });
-    color = color; // should update the UI
 
 
     //---------------------------------------------------
@@ -846,33 +821,5 @@ class DAWTrack {
       }
     });
   }
-
-
-  Trace _buildTrace(List<dynamic> outputs) {
-    Trace t = Trace();
-    for (var output in outputs) {
-      if (output != null && output is String) {
-        if (output.startsWith("**TRACE**")) {
-          t.addTraceEvent(output.substring(9));
-        } else if (output.trim() != '') {
-          t.addPrint(output);
-        }
-      }
-    }
-    return t;
-  }
-
-  void _generateWaveform() {
-    waveform.clear();
-    buffer.generateWaveform((beats + 1) * workspace.pixelsPerBeat);
-    waveform = List.from(buffer.waveform);
-  }
-
-  static num dBToGain(num dB) => pow(10, dB / 20).clamp(0.0, 3.5);
-  static num gainTodB(num gain) => 20 * log(gain) / ln10;
-  static num dBToValue(num dB) => pow(10, dB / 40) / 1.78;
-  static num gainToValue(num gain) => dBToValue(gainTodB(gain));
-  static num valueTodB(num value) => 40 * log(1.78 * value) / ln10;
-  static num valueToGain(num value) => dBToGain(valueTodB(value));
 }
 */

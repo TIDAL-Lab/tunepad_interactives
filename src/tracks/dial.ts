@@ -1,208 +1,177 @@
 /*
  * TunePad
- *
- * Michael S. Horn
- * Northwestern University
- * michael-horn@northwestern.edu
- * Copyright 2025, Michael S. Horn
- *
- * This project was funded by the National Science Foundation (grant DRL-1612619).
- * Any opinions, findings and conclusions or recommendations expressed in this
- * material are those of the author(s) and do not necessarily reflect the views
- * of the National Science Foundation (NSF).
  */
+import html from './dial.module.html';
+import styles from './dial.module.css' with { type: 'css' };
+import cssDefs from './definitions.module.css' with { type: 'css' };
+
+import { toNum } from './workspace';
 
 /**
  * Effects dial widget used by the recording studio
+ */
+export class TrackDial extends HTMLElement {
 
-class TimelineDial {
-  /// size of the dial in SVG coordinates
-  num width = 100, height = 120;
+    static observedAttributes = [ "min", "max", "value", "name" ];
 
-  /// minimum possible value of the dial
-  num minValue = 0.0;
+    static readonly ELEMENT = "track-dial";
 
-  /// maximum possible value of the dial
-  num maxValue = 1.0;
+    /** all of the HTML elements for the clip are contained within a shadow DOM */
+    private root: ShadowRoot;
 
-  /// range of the dial from min to max
-  num get range => (maxValue - minValue);
+    /** size of the dial in SVG coordinates */
+    private width = 100;
+    private height = 120;
 
-  /// radius of the track
-  num get trackRadius => 39;
+    /** minimum possible value of the dial */
+    get minValue(): number { return this.attribToNum('min', 0.0); }
 
-  /// radius of the knob
-  num get knobRadius => 27;
+    /** maximum possible value of the dial */
+    get maxValue(): number { return this.attribToNum('max', 1.0); }
 
-  /// angular sweep of the dial in radians
-  num get sweep => 3 * pi / 2;
+    /** range of the dial from min to max */
+    get range(): number { return this.maxValue - this.minValue; }
 
-  /// current value of the dial
-  num get value => (_value * range) + minValue;
+    /** radius of the track */
+    private readonly trackRadius = 39;
 
-  set value(num v) {
-    v = (v - minValue) / range;
-    _value = max(0.0, min(1.0, v));
-    _updateDrawing();
-  }
+    /** radius of the knob */
+    private readonly knobRadius = 27;
 
-  /// draw indicator arc from the center outward?
-  bool centered = false;
+    /** angular sweep of the dial in radians */
+    private readonly sweep = 3 * Math.PI / 2;
 
-  /// gets called when the user is finished adjusting and releases the mouse
-  Function? onChanged;
+    /** current value of the dial */
+    get value(): number { return this.attribToNum('value', 0.0); }
+    get normalizedValue(): number { return clamp((this.value - this.minValue) / this.range, 0.0, 1.0); }
 
-  /// gets called every time the dial is moved
-  Function? onAdjusted;
 
-  /// is the dial currently being adjusted
-  bool _dragging = false;
+    /** draw indicator arc from the center outward? */
+    get centered(): boolean { return this.getAttribute('center') === 'true'; }
 
-  String get label => _text.innerHtml ?? '';
-  set label(String l) => _text.innerHtml = l;
 
-  /// current position of the dial from 0.0 to 1.0
-  num _value = 0.0;
+    constructor() {
+        super();
+        this.root = this.attachShadow({ mode: 'open' });
+        this.root.adoptedStyleSheets.push(cssDefs, styles);
+        this.root.innerHTML = html;
+    }
 
-  num _touchY = 0.0;
 
-  svg.PathElement _arc = svg.PathElement();
-  svg.LineElement _line = svg.LineElement();
-  svg.PathElement _track = svg.PathElement();
-  svg.TextElement _text = svg.TextElement();
-  svg.CircleElement knob = svg.CircleElement();
+    connectedCallback() {
+        let dragging = false;
+        let touchY = -1;
 
-  TimelineDial(String name) {
-    _track.attributes = {
-      "class": "dial-track",
-      "d": _describeArc(0, 0, trackRadius, 0, sweep, true)
-    };
-    _arc.attributes = {"class": "dial-track-fill"};
-    _line.attributes = {
-      "class": "dial-pointer",
-      "x1": "0",
-      "y1": "0",
-      "x2": "${polarX(_value, knobRadius)}",
-      "y2": "${polarY(_value, knobRadius)}"
-    };
-    _text.attributes = {"class": "dial-text", "x": "0", "y": "${height - 65}"};
-    _text.innerHtml = name;
-  }
+        const knob = this.root.querySelector('.dial-knob') as SVGCircleElement;
 
-  void buildUI(Element? container) {
-    if (container == null) return;
+        const overlay = this.root.querySelector('#overlay') as SVGCircleElement;
+        overlay.addEventListener("pointerdown", e => {
+            dragging = true;
+            touchY = e.clientY;
+            knob.setAttribute('fill', "#ccc");
+        });
 
-    svg.SvgSvgElement parent = svg.SvgSvgElement()
-      ..attributes = {
-        "width": "100%",
-        "viewBox": "0 0 $width $height",
-        "preserveAspectRatio": "none"
-      };
+        document.querySelector("body")?.addEventListener("pointerup", e => {
+            (e.target as HTMLElement).style.removeProperty("touch-action");
+            if (dragging) this.emitEvent('changed');
+            knob.setAttribute('fill', "none");
+            dragging = false;
+        });
 
-    svg.GElement widgetGroup = svg.GElement()
-      ..attributes['transform'] = "translate(${width / 2}, ${width / 2})";
+        document.querySelector("body")?.addEventListener("pointermove", e => {
+            // prevent scroll on iOS
+            e.preventDefault();
+            (e.target as HTMLElement).style.touchAction = "none";
 
-    svg.GElement knobGroup = svg.GElement()
-      ..attributes['transform'] = "rotate(135, 0, 0)";
+            if (dragging) {
+                const deltaY = touchY - e.clientY;
+                touchY = e.clientY;
+                const nv = this.value + deltaY / 50.0;
+                this.setAttribute('value', `${this.clampValue(nv)}`);
+                this.emitEvent('adjusted');
+                this.redraw();
+            }
+        });
 
-    widgetGroup.nodes.add(knobGroup);
-    widgetGroup.append(_text);
+        this.redraw();
+    }
 
-    // gradient light grey dial
-    knob.attributes = {
-      "cx": "0",
-      "cy": "0",
-      "r": "${knobRadius}",
-      "class": "dial-knob"
-    };
-    knobGroup.nodes.add(knob);
+    disconnectedCallback() { }
 
-    knobGroup.nodes.add(_track);
-
-    knobGroup.nodes.add(_arc);
-
-    knobGroup.append(_line);
-
-    svg.CircleElement overlay = new svg.CircleElement()
-      ..attributes = {
-        "cx": "0",
-        "cy": "0",
-        "r": "$trackRadius",
-        "fill-opacity": "0.0"
-      };
-    overlay.style.cursor = "ns-resize";
-    widgetGroup.nodes.add(overlay);
-
-    parent.append(widgetGroup);
-    container.append(parent);
-
-    overlay.addEventListener("pointerdown", (e) {
-      _dragging = true;
-      _touchY = (e as PointerEvent).client.y;
-      knob.attributes['fill'] = "#ccc";
-    });
-
-    querySelector("body")?.addEventListener("pointerup", (e) {
-      (e.target as Element).style.removeProperty("touch-action");
-
-      if (_dragging && onChanged != null) {
-        onChanged?.call(this, value);
-      }
-      knob.attributes['fill'] = "none";
-      _dragging = false;
-    });
-
-    querySelector("body")?.addEventListener("pointermove", (e) {
-      // prevent scroll on iOS
-      e.preventDefault();
-      (e.target as Element).style.touchAction = "none";
-
-      if (_dragging) {
-        num deltaY = _touchY - (e as PointerEvent).client.y;
-        _touchY = e.client.y;
-        _value = max(0.0, min(1.0, _value + deltaY / 50.0));
-        _updateDrawing();
-        if (onAdjusted != null) {
-          onAdjusted?.call(this, value);
+    attributeChangedCallback(name: string, oldValue: string, newValue: string) {
+        if (newValue === oldValue) {
+            return;
+        } else {
+            this.redraw();
         }
-      }
-    });
-
-    _updateDrawing();
-  }
-
-  String _describeArc(
-      num x, num y, num radius, num startAngle, num endAngle, bool large) {
-    num sx = radius * cos(endAngle);
-    num sy = radius * sin(endAngle);
-    num ex = radius * cos(startAngle);
-    num ey = radius * sin(startAngle);
-    //int large = (endAngle >= pi) ? 1 : 0;
-    //print(large);
-    return ["M", ex, ey, "A", radius, radius, 0, large ? 1 : 0, 1, sx, sy]
-        .join(" ");
-  }
-
-  void _updateDrawing() {
-    if (_line != null) {
-      _track.setAttribute("stroke-opacity", "0.5");
-      _arc.setAttribute("stroke-opacity", "1.0");
-      _line.setAttribute("x1", "0");
-      _line.setAttribute("y1", "0");
-      _line.setAttribute("x2", "${polarX(_value, knobRadius - 2)}");
-      _line.setAttribute("y2", "${polarY(_value, knobRadius - 2)}");
     }
-    if (_arc != null) {
-      num anchor = centered ? 0.5 : 0.0;
-      num sa = (_value < anchor) ? _value : anchor;
-      num ea = (_value < anchor) ? anchor : _value;
-      bool large = !centered && (ea * sweep >= pi);
-      _arc.setAttribute(
-          "d", _describeArc(0, 0, trackRadius, sa * sweep, ea * sweep, large));
-    }
-  }
 
-  num polarX(num v, num r) => r * cos(v * sweep);
-  num polarY(num v, num r) => r * sin(v * sweep);
+    private emitEvent(action : string) {
+        const value = this.value;
+        this.dispatchEvent(new CustomEvent(action, {
+            bubbles: false,
+            composed: true,
+            detail: { value }
+        }));
+    }
+
+    private describeArc(
+        r : number,
+        startAngle : number,
+        endAngle : number,
+        large : boolean) : string 
+    {
+        const sx = r * Math.cos(endAngle);
+        const sy = r * Math.sin(endAngle);
+        const ex = r * Math.cos(startAngle);
+        const ey = r * Math.sin(startAngle);
+        //int large = (endAngle >= pi) ? 1 : 0;
+        return ["M", ex, ey, "A", r, r, 0, large ? 1 : 0, 1, sx, sy].join(" ");
+    }
+
+
+    private redraw() {
+        const nv = this.normalizedValue;
+
+        const track = this.root.querySelector('.dial-track') as SVGPathElement;
+        track.setAttribute('d', this.describeArc(this.trackRadius, 0, this.sweep, true));
+
+        const line = this.root.querySelector('.dial-pointer') as SVGLineElement;
+        line.setAttribute("x1", "0");
+        line.setAttribute("y1", "0");
+        line.setAttribute("x2", `${this.polarX(nv, this.knobRadius - 2)}`);
+        line.setAttribute("y2", `${this.polarY(nv, this.knobRadius - 2)}`);
+
+        const arc = this.root.querySelector('.dial-track-fill') as SVGPathElement;
+        const anchor = this.centered ? 0.5 : 0.0;
+        const sa = (nv < anchor) ? nv : anchor;
+        const ea = (nv < anchor) ? anchor : nv;
+        const large = !this.centered && (ea * this.sweep >= Math.PI);
+        arc.setAttribute('d', this.describeArc(this.trackRadius, sa * this.sweep, ea * this.sweep, large));
+
+        const name = this.root.querySelector('.dial-text') as SVGTextElement;
+        name.innerHTML = this.getAttribute('name') ?? '';
+    }
+
+
+    private polarX(v : number, r: number) { return r * Math.cos(v * this.sweep); }
+    private polarY(v : number, r: number) { return r * Math.sin(v * this.sweep); }
+
+
+    private attribToNum(attrib : string, defValue : number) {
+        if (this.hasAttribute(attrib)) {
+            return toNum(this.getAttribute(attrib), defValue);
+        } else {
+            return defValue;
+        }
+    }
+
+    private clampValue(v : number) {
+        return clamp(v, this.minValue, this.maxValue);
+    }
 }
-*/
+
+
+function clamp(v : number, minV : number, maxV : number) {
+    return Math.max(minV, Math.min(maxV, v));
+}

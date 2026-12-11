@@ -26,17 +26,15 @@
                                 <track-menu-item action="color-red"><i class="color-sample red"></i>Vocals</track-menu-item>
                             </track-menu>
                         </track-menu-item>
-                        <div class="menu-separator"></div>
-                        <track-menu-item action="download-mp3"><tunepad-icon icon="download"></tunepad-icon>Download MP3</track-menu-item>
-                        <track-menu-item action="download-wav"><tunepad-icon icon="download"></tunepad-icon>Download WAV</track-menu-item>
+                        <track-menu-item action="download-audio"><tunepad-icon icon="download"></tunepad-icon>Download Audio</track-menu-item>
                     </track-menu>
                 </div>
             </div>
             <div class="track-button-row" style="position: relative;left: -0.9rem;padding-left: 0; width: 110%;">
                 <button class="track-mute-button" title="Mute Track"><tunepad-icon icon="volume-mute"></tunepad-icon></button>
                 <button class="track-solo-button" title="Solo Track"><tunepad-icon icon="headphones"></tunepad-icon></button>
-                <div class="track-pan-container track-dial"></div>
-                <div class="track-volume-container track-dial"></div>
+                <track-dial id="pan-dial" class="blue" name="PAN" min="-1" max="1" value="0" center="true"></track-dial>
+                <track-dial id="gain-dial" class="blue" name="VOL" min="0" max="1" value="0.8"></track-dial>
             </div>
         </div>
     </div>

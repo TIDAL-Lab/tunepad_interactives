@@ -11,6 +11,9 @@
  * of the National Science Foundation (NSF).
  */
 import messageHTML from './message-dialog.module.html';
+import showHideHTML from './showhide-dialog.module.html';
+
+import { Track } from './track';
 
 /**
  * Message dialog
@@ -35,6 +38,49 @@ export function showMessageDialog(message : string) {
             dialog.remove();
         }
         */
+    });
+}
+
+
+export function showHideTracksDialog(trackList : any) {
+    const dialog = document.createElement('dialog') as HTMLDialogElement;
+    dialog.innerHTML = showHideHTML;
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.addEventListener('click', (event) => {
+        const r = dialog.getBoundingClientRect();
+        const cx = event.clientX;
+        const cy = event.clientY;
+        if (cy < r.top || cy > r.bottom || cx < r.left || cx > r.right) {
+            dialog.close();
+            dialog.remove();
+        }
+    });
+    dialog.querySelector('.confirm-button')?.addEventListener('click', e => {
+        dialog.close();
+        dialog.remove();
+    });
+
+    const list = dialog.querySelector('.track-list') as HTMLUListElement;
+    trackList.forEach((track : Track) => {
+        const item = document.createElement('li');
+        item.classList.add('track-item');
+        const html = `
+        <tunepad-icon icon="${track.icon}"></tunepad-icon>
+        <div class="title" style="touch-action: none;">${track.name}</div>
+        <div class="duration">(${track.duration} beats)</div>
+        <input class="checkbox" ${track.visible ? "checked " : ""}type="checkbox" style="touch-action: none;">
+        `;
+        item.innerHTML = html;
+        item.querySelector('input')?.addEventListener('change', e => {
+            const checked = (e.target as HTMLInputElement).checked;
+            if (checked) {
+                track.removeAttribute('hidden');
+            } else {
+                track.setAttribute('hidden', 'true');
+            }
+        });
+        list.append(item);
     });
 }
 

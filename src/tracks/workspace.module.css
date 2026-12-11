@@ -37,16 +37,6 @@
     opacity: 0.3;
 }
 
-#daw .drop-menu li.menu-item {
-    line-height: 110%;
-}
-
-section#tracks-tab {
-    /* background-color: #f1f1f1; */
-    min-height: 100vh;
-    margin-top: -1.5em;
-}
-
 .daw-timeline-row {
     /*padding: 1em 0.5em 0.5em 0em;*/
     display: flex;
@@ -113,10 +103,6 @@ section#tracks-tab {
 
 .add-track-button:active {
     background-color: #c4c8cd;
-}
-
-.add-track-button .fas {
-    margin-right: 0.5em;
 }
 
 .daw-ruler {

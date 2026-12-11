@@ -19,6 +19,7 @@ import html from './workspace.module.html';
 import { Track } from './track';
 import { TrackMenuStyles } from './menu';
 import { TrackRuler } from './ruler';
+import { showHideTracksDialog } from './dialogs';
 
 export interface TunePadCell {
     get uuid() : string;
@@ -164,6 +165,10 @@ export class TrackWorkspace extends HTMLElement {
         });
 
         this.movePlayline();
+
+        this.root.querySelector('.add-track-button')?.addEventListener('click', e => {
+            showHideTracksDialog(this.root.querySelectorAll('track-track'));
+        });
     }
 
 
