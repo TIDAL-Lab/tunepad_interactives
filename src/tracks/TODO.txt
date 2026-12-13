@@ -3,6 +3,13 @@
  *   * difference between instrument-default color and user set color state
 
 
+.daw-clip-menu-container
+    Don't have z-index = 1000;
+    Add z-index on click
+    Remove z-index on close
+
+minimize / expand zoom widget
+
 Save / restore
 Editing music
 Add track

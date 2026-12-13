@@ -304,12 +304,11 @@ export class TrackWorkspace extends HTMLElement {
 
 
     moveTrackUp(track : TrackControls) {
-        /*
         const tracks = this.root.querySelectorAll('track-controls');
-        const container = this.root.querySelector('.tracks-row') as HTMLElement;
+        const container = this.root.querySelector('.left-column') as HTMLElement;
         let prev = null;
         for (let i = 0; i < tracks.length; i++) {
-            const target = tracks[i] as Track;
+            const target = tracks[i] as TrackControls;
             if (target !== track && target.visible) {
                 prev = target;
             } else if (target == track) {
@@ -317,16 +316,14 @@ export class TrackWorkspace extends HTMLElement {
                 return;
             }
         }
-            */
     }
 
     moveTrackDown(track : TrackControls) {
-        /*
-        const tracks = this.root.querySelectorAll('track-track');
-        const container = this.root.querySelector('.tracks-row') as HTMLElement;
+        const tracks = this.root.querySelectorAll('track-controls');
+        const container = this.root.querySelector('.left-column') as HTMLElement;
         let next = null;
         for (let i = tracks.length - 1; i >= 0; i--) {
-            const target = tracks[i] as Track;
+            const target = tracks[i] as TrackControls;
             if (target !== track && target.visible) {
                 next = target;
             } else if (target == track) {
@@ -334,7 +331,6 @@ export class TrackWorkspace extends HTMLElement {
                 return;
             }
         }
-            */
     }
 
 

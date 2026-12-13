@@ -22,6 +22,7 @@
 
 #daw .right-column {
     overflow-x: auto;
+    position: relative;
 }
 
 .add-track-button-wrapper {
@@ -86,9 +87,9 @@ track-body.hidden { display: none; }
 
 /* DAW Zoom Widget */
 .zoom-widget {
-    position: absolute;
-    top: 1rem;
-    right: 1em;
+    position: fixed;
+    right: 0;
+    margin: 0.5rem;
     display: flex;
     flex-direction: row;
     align-items: center;
