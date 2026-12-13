@@ -1,24 +1,20 @@
- *   * deal with readonly clips
- *   * when you change an instrument regenerate waveform and change track color
- *   * difference between instrument-default color and user set color state
-
-
-.daw-clip-menu-container
+1.  fix playline
+        shuttle off by 10px or so
+        add beats indicator when dragging shuttle
+2.  deal with readonly clips
+3.  when you change an instrument regenerate waveform and change track color
+4.  difference between instrument-default color and user set color state
+5.  daw-clip-menu-container
     Don't have z-index = 1000;
     Add z-index on click
     Remove z-index on close
+6.  Add track button and deal with no tracks shown
 
 minimize / expand zoom widget
 
 Save / restore
 Editing music
-Add track
 Don't render audio and waveforms when DAW isn't visible
 Render extra measure of audio after end of clip??
-No tracks shown text
-Show / Hide Tracks button
-Add track button
-
-Add clip menu item for tracks
 
 Big Pan volume adjustment labels

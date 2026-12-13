@@ -132,6 +132,10 @@ export class TrackControls extends HTMLElement {
             const action = (e as CustomEvent).detail.action;
             console.log(action);
             switch (action) {
+                case 'add-clip':
+                    this.track.addNewClip(this.workspace.playhead);
+                    break;
+
                 case 'edit-cell':
                     this.workspace.classList.add('editing');
                     (this.cell as unknown as HTMLElement).classList.add('popup');
@@ -470,7 +474,7 @@ export class TrackBody extends HTMLElement {
         // create a default track-clip: eventually only do this once when the cell is created?
         (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
             this.hideLoader();
-            this.addClip();
+            this.addNewClip();
         }, { once: true });
     }
 
@@ -509,17 +513,17 @@ export class TrackBody extends HTMLElement {
         return lim;
     }
 
-    addClip() : TrackClip {
+    addNewClip(start : number = 0) : TrackClip {
         const clip = document.createElement('track-clip') as TrackClip;
         clip.parent = this;
-        clip.start = 0;
-        clip.end = this.cell.duration;
+        clip.start = start;
+        clip.end = start + this.cell.duration;
         this.timeline.append(clip);
         return clip;
     }
 
     copyClip(clip : TrackClip) : TrackClip {
-        const copy = this.addClip();
+        const copy = this.addNewClip();
         copy.start = clip.start;
         copy.end = clip.end;
         return copy;
