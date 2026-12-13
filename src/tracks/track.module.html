@@ -1,43 +1,35 @@
-<div class="daw-track">
+<div class="track" ondragstart="return false;">
+    <div class="track-handle"><tunepad-icon icon="grip"></tunepad-icon></div>
+    <div class="track-button-row">
+        <input id="track-name">
 
-    <div class="track-header-wrapper">
-        <div class="track-header" ondragstart="return false;">
-            <div class="track-icon"></div>
-            <div class="track-handle"><tunepad-icon icon="grip"></tunepad-icon></div>
-            <div class="track-button-row">
-                <input id="track-name">
-
-                <div class="track-menu-container">
-                    <button class="track-menu-button"><tunepad-icon icon="ellipsis"></tunepad-icon></button>
+        <div class="track-menu-container">
+            <button class="track-menu-button"><tunepad-icon icon="ellipsis"></tunepad-icon></button>
+            <track-menu>
+                <track-menu-item action="edit-cell"><tunepad-icon icon="pencil"></tunepad-icon>Edit Music</track-menu-item>
+                <track-menu-item action="hide-track"><tunepad-icon icon="trash"></tunepad-icon>Hide Track</track-menu-item>
+                <track-menu-item action="move-up"><tunepad-icon icon="arrow-up"></tunepad-icon>Move Up</track-menu-item>
+                <track-menu-item action="move-down"><tunepad-icon icon="arrow-down"></tunepad-icon>Move Down</track-menu-item>
+                <track-menu-item action="track-color">
+                    <tunepad-icon icon="palette"></tunepad-icon>
+                    Track Color
                     <track-menu>
-                        <track-menu-item action="edit-cell"><tunepad-icon icon="pencil"></tunepad-icon>Edit Music</track-menu-item>
-                        <track-menu-item action="hide-track"><tunepad-icon icon="trash"></tunepad-icon>Hide Track</track-menu-item>
-                        <track-menu-item action="move-up"><tunepad-icon icon="arrow-up"></tunepad-icon>Move Up</track-menu-item>
-                        <track-menu-item action="move-down"><tunepad-icon icon="arrow-down"></tunepad-icon>Move Down</track-menu-item>
-                        <track-menu-item action="track-color">
-                            <tunepad-icon icon="palette"></tunepad-icon>
-                            Track Color
-                            <track-menu>
-                                <track-menu-item action="color-green"><i class="color-sample green"></i>Drums</track-menu-item>
-                                <track-menu-item action="color-blue"><i class="color-sample blue"></i>Keys</track-menu-item>
-                                <track-menu-item action="color-orange"><i class="color-sample orange"></i>Guitar</track-menu-item>
-                                <track-menu-item action="color-magenta"><i class="color-sample magenta"></i>Bass</track-menu-item>
-                                <track-menu-item action="color-yellow"><i class="color-sample yellow"></i>Samples</track-menu-item>
-                                <track-menu-item action="color-red"><i class="color-sample red"></i>Vocals</track-menu-item>
-                            </track-menu>
-                        </track-menu-item>
-                        <track-menu-item action="download-audio"><tunepad-icon icon="download"></tunepad-icon>Download Audio</track-menu-item>
+                        <track-menu-item action="color-green"><i class="color-sample green"></i>Drums</track-menu-item>
+                        <track-menu-item action="color-blue"><i class="color-sample blue"></i>Keys</track-menu-item>
+                        <track-menu-item action="color-orange"><i class="color-sample orange"></i>Guitar</track-menu-item>
+                        <track-menu-item action="color-magenta"><i class="color-sample magenta"></i>Bass</track-menu-item>
+                        <track-menu-item action="color-yellow"><i class="color-sample yellow"></i>Samples</track-menu-item>
+                        <track-menu-item action="color-red"><i class="color-sample red"></i>Vocals</track-menu-item>
                     </track-menu>
-                </div>
-            </div>
-            <div class="track-button-row" style="position: relative;left: -0.9rem;padding-left: 0; width: 110%;">
-                <button class="track-mute-button" title="Mute Track"><tunepad-icon icon="volume-mute"></tunepad-icon></button>
-                <button class="track-solo-button" title="Solo Track"><tunepad-icon icon="headphones"></tunepad-icon></button>
-                <track-dial id="pan-dial" class="blue" name="PAN" min="-1" max="1" value="0" center="true"></track-dial>
-                <track-dial id="gain-dial" class="blue" name="VOL" min="0" max="1" value="0.8"></track-dial>
-            </div>
+                </track-menu-item>
+                <track-menu-item action="download-audio"><tunepad-icon icon="download"></tunepad-icon>Download Audio</track-menu-item>
+            </track-menu>
         </div>
     </div>
-
-    <div class="track-timeline"></div>
+    <div class="track-button-row" style="position: relative;left: -0.9rem;padding-left: 0; width: 110%;">
+        <button class="track-mute-button" title="Mute Track"><tunepad-icon icon="volume-mute"></tunepad-icon></button>
+        <button class="track-solo-button" title="Solo Track"><tunepad-icon icon="headphones"></tunepad-icon></button>
+        <track-dial id="pan-dial" class="blue" name="PAN" min="-1" max="1" value="0" center="true"></track-dial>
+        <track-dial id="gain-dial" class="blue" name="VOL" min="0" max="1" value="0.8"></track-dial>
+    </div>
 </div>

@@ -7,87 +7,35 @@ import cssDefs from './definitions.module.css' with { type: 'css'};
 
 import { TrackMenuStyles } from './menu';
 import { TrackClip } from './clip';
-import { TrackWorkspace, toNum } from './workspace';
+import { TrackWorkspace, TunePadCell, GrowableAudioBuffer, WaveformData, MusicTrace, toNum } from './workspace';
 import { TrackDial } from './dial';
 
 export type TrackColor = "blue" | "red" | "green" | "yellow" | "orange" | "magenta";
 export const ValidColors = [ "blue", "red", "green", "yellow", "orange", "magenta" ];
 
 
-interface TunePadCell {
-    uuid : string;
-    name : string;
-    instrument : string;
-    duration : number;
-    durationMeasures : number;
-    beatsPerMeasure : number;
-    bpm : number;
-    beatsPerSec : number;
-    secsPerBeat : number;
-    generateWaveform(increment : number, progress : () => void) : Promise<any>;
-    generateAudio(progress : (perc : number) => void) : Promise<GrowableAudioBuffer>;
-    setAttribute(attrib: string, value: string) : void;
-    hasAttribute(attrib: string) : boolean;
-    getAttribute(attrib: string) : string | null;
-    recompile() : void;
-}
-
-export interface WaveformData {
-
-    get waveRate() : number;
-
-    get isEmpty() : boolean;
-
-    // length of the waveform in seconds
-    get duration() : number;
-
-    // number of wave samples (segments)
-    get samples() : number;
-
-    get wavepath() : SVGPathElement;
-
-    draw(ctx: CanvasRenderingContext2D, startX: number, centerY: number, pixelsPerSec: number, height: number) : void;
-}
-
-export interface GrowableAudioBuffer {
-    toAudioBuffer() : AudioBuffer;
-    toWAV() : Uint8Array;
-    downloadWAV(filename : string) : void;
-    toWAVBase64() : string;
-    toWaveform() : WaveformData;
-}
-
-export interface MusicTrace {
-    draw(ctx : CanvasRenderingContext2D, startX : number, startY : number, pixelsPerBeat : number, height : number) : void;
-}
-
-
-
-export class Track extends HTMLElement {
+/**
+ * This element sits at the far left of each track and contains the name and controls for the track.
+ */
+export class TrackControls extends HTMLElement {
     
-    static readonly ELEMENT = "track-track";
+    static readonly ELEMENT = "track-controls";
 
     static observedAttributes = [ "mute", "solo", "color" ];
 
-    private cell! : TunePadCell;  // TunePadCell
+    cell! : TunePadCell;   // gets set by workspace
 
-    workspace! : TrackWorkspace;
+    track! : TrackBody;
+
+    workspace! : TrackWorkspace;   // gets set by workspace
 
     private root : ShadowRoot;
 
-    get uuid() : string { return this.cell.uuid; }
-
     get name() : string { return this.cell.name; }
-
-    get bpm() : number { return this.cell.bpm; }
-
-    get pixelsPerSec() : number { return this.pixelsPerBeat * this.cell.beatsPerSec; }
 
     get duration() : number { return this.cell.duration; }
 
-    get durationMeasures() : number { return this.cell.durationMeasures; }
-
-    get beatsPerMeasure() : number { return this.cell.beatsPerMeasure; }  /// how many beats in each measure
+    get readonly(): boolean { return this.workspace.readonly; }
 
     get color() : TrackColor {
         return this.hasAttribute('color') ?
@@ -108,38 +56,15 @@ export class Track extends HTMLElement {
         }
     }
 
-    /** current zoom level */
-    get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
-
-    /** maximum beats allowed on timeline */
-    get maxBeats(): number { return this.workspace.maxBeats; }
-
-    /** current position of playhead */
-    get playhead(): number { return this.workspace.playhead; }
-
-    /** is this track readonly? */
-    get readonly(): boolean { return this.cell.getAttribute('readonly') === 'true'; }
-
-    /** audio buffer for playback */
-    buffer? : GrowableAudioBuffer;
-
-    /** waveform data for visualization */
-    waveform? : WaveformData;
-
-    /** music trace data for visualization */
-    trace? : MusicTrace;
-
-    /** order of tracks from top to bottom */
-    order : number = 0;
-
     set zIndex(i : number) {
-        (this.root.querySelector('.track-header-wrapper') as HTMLElement).style.zIndex = `${i}`;
+        (this.root.querySelector('.track') as HTMLElement).style.zIndex = `${i}`;
     }
 
     /** STATE track is muted */
     get mute() : boolean { return this.attribToBool('mute'); }
     set mute(m : boolean) {
         this.setAttribute('mute', `${m}`);
+        this.track.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -147,6 +72,7 @@ export class Track extends HTMLElement {
     get solo() : boolean { return this.attribToBool('solo'); }
     set solo(s : boolean) {
         this.setAttribute('solo', `${s}`);
+        this.track.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -154,6 +80,7 @@ export class Track extends HTMLElement {
     get soloMute() : boolean { return this.attribToBool('solo-mute'); }
     set soloMute(s : boolean) {
         this.setAttribute('solo-mute', `${s}`);
+        this.track.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -175,11 +102,13 @@ export class Track extends HTMLElement {
     gainNode? : GainNode;
     panNode? : StereoPannerNode;
 
-
     /** STATE hidden */
     get hidden(): boolean { return this.attribToBool('hidden'); }
     get visible(): boolean { return !this.hidden; }
-    set hidden(h : boolean) { this.setAttribute('hidden', `${h}`); }
+    set hidden(h : boolean) {
+        this.setAttribute('hidden', `${h}`);
+        this.track.classList.toggle('hidden', this.hidden);
+    }
 
 
     private _loaded = false; // used to prevent multiple connectedCallbacks on reordering
@@ -195,29 +124,8 @@ export class Track extends HTMLElement {
 
     async connectedCallback() {
         if (this._loaded) return;
-
-        this.showLoader('Loading...');
-
         await this.waitForWindowLoad();
         this._loaded = true;
-
-        // the grand cast :) -- don't worry! this should always work because the track only gets
-        // created from a corresponding tunepad-cell element
-        this.cell = (document.querySelector(`tunepad-cell[uuid="${this.getAttribute('uuid')}"]`) as unknown) as TunePadCell;
-
-        // --------- DEFAULT CLIP ------------
-        // create a default track-clip
-        // eventually only do this once when the cell is created?
-        (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
-            this.hideLoader();
-            this.addClip();
-        }, { once: true });
-
-
-        // --------- TIMELINE ------------
-        const timeline = this.root.querySelector('.track-timeline') as HTMLElement;
-        timeline.style.width = `${this.workspace.pixelWidth}px`;
-
 
         // --------- CONTEXT MENU ------------
         this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
@@ -257,7 +165,7 @@ export class Track extends HTMLElement {
                     return;
 
                 case 'download-audio':
-                    this.buffer?.downloadWAV(`${this.name}.wav`);
+                    this.track.buffer?.downloadWAV(`${this.name}.wav`);
                     break;
             }
         });
@@ -289,13 +197,7 @@ export class Track extends HTMLElement {
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
             this.setDefaultColor();
             this.setName(this.name);
-
-            this.trace = (e as CustomEvent).detail.trace;
-            this.buffer = await this.cell.generateAudio((perc : number) => { });
-            //this.waveform = await this.cell.generateWaveform(this.beatsPerMeasure * 4, () => undefined);
-            this.waveform = this.buffer.toWaveform();
-
-            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+            this.track.redraw((e as CustomEvent).detail.trace);
         });
 
 
@@ -303,7 +205,7 @@ export class Track extends HTMLElement {
         (this.cell as unknown as HTMLElement).addEventListener('update', e => {
             this.setDefaultColor();
             this.setName(this.name);
-            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+            this.track.redraw();
         });
 
         // --------- CELL NAME ------------
@@ -352,23 +254,24 @@ export class Track extends HTMLElement {
 
         // ---------- REORDER ----------
         if (!this.readonly) {
-            const track = this.root.querySelector('.daw-track') as HTMLElement;
-            let lastY = -1;
+            const track = this.root.querySelector('.track') as HTMLElement;
             let offY = -1;
             let dragging = false;
             const spacer = document.createElement('div');
-            spacer.classList.add('daw-spacer');
+            spacer.classList.add('track-spacer');
 
             // drag start
-            this.root.querySelector('.track-handle')?.addEventListener("pointerdown", (e) => {
+            this.root.querySelector('.track-handle')?.addEventListener("pointerdown", e => {
                 const boundsP = this.parentElement?.getBoundingClientRect();
                 const boundsT = track.getBoundingClientRect();
+                const clientY = (e as PointerEvent).clientY;
                 if (boundsP && boundsT) {
                     dragging = true;
                     track.classList.add('dragging');
-                    track.style.top = `${boundsT.top - boundsP.top + 20}px`;
-                    lastY = (e as PointerEvent).clientY;
-                    offY = lastY - (boundsT.top - boundsP.top + 20);
+                    track.style.removeProperty('z-index');
+                    // 3rem for the show/hide button and 15px for a little offset when you first click
+                    track.style.top = `calc(3rem + ${boundsT.top - boundsP.top + 15}px)`;
+                    offY = clientY - (boundsT.top - boundsP.top);
                     this.parentElement?.insertBefore(spacer, this);
                 }
             });
@@ -378,16 +281,14 @@ export class Track extends HTMLElement {
                 e.preventDefault();
                 (e.target as HTMLElement).style.touchAction = 'none';
                 if (dragging) {
-                    const boundsP = this.parentElement?.getBoundingClientRect();
                     const boundsT = track.getBoundingClientRect();
+                    const boundsP = this.parentElement?.getBoundingClientRect();
                     if (boundsP && boundsT) {
-                        const delta = e.clientY - lastY;
-                        track.style.top = `${e.clientY - offY}px`
-                        lastY = e.clientY;
-                        const target = this.workspace.findInsertPoint(this, e.clientY + boundsT.height / 2);
+                        track.style.top = `calc(3rem + ${e.clientY - offY + 15}px)`; // 3rem for the show/hide button
+                        const target = this.workspace.findInsertPoint(this, e.clientY + boundsT.height * 0.75);
                         if (target) {
                             this.parentElement?.insertBefore(spacer, target);
-                        } else if (lastY > boundsP.bottom - boundsT.height / 2) {
+                        } else if (e.clientY > boundsP.bottom - boundsT.height / 2) {
                             this.parentElement?.append(spacer);
                         }
                     }
@@ -398,10 +299,10 @@ export class Track extends HTMLElement {
             document.querySelector('body')?.addEventListener('pointerup', e => {
                 (e.target as HTMLElement).style.removeProperty("touch-action");
                 if (dragging) {
-                    this._loaded = true; // prevent multiple connectedCallbacks from firing
                     this.parentElement?.insertBefore(this, spacer);
                     spacer.remove();
                     track.classList.remove('dragging');
+                    track.style.removeProperty('top');
                     dragging = false;
                     this.emitUpdate('reorder');
                 }
@@ -416,63 +317,15 @@ export class Track extends HTMLElement {
         if (name === 'color' && ValidColors.includes(newValue)) {
             this.setColor(newValue as TrackColor);
         }
+        else if (['mute', 'solo'].includes(name)) {
+            this.track.classList.toggle('silent', this.silenced);
+        }
     }
 
     getDragY() : number {
         const track = this.root.querySelector('.daw-track') as HTMLElement;
         return toNum(track.style.top, track.getBoundingClientRect().top);
     }
-
-    getLeftStop(clip : TrackClip) { 
-        let lim = 0;
-        const clips = this.root.querySelectorAll('track-clip');
-        for (const c of clips) {
-            if (c !== clip && (c as TrackClip).end <= clip.start) {
-                lim = Math.max(lim, (c as TrackClip).end);
-            }
-        }
-        return lim;
-    }
-
-    getRightStop(clip : TrackClip) {
-        let lim = this.workspace.maxBeats;
-        const clips = this.root.querySelectorAll('track-clip');
-        for (const c of clips) {
-            if (c !== clip && (c as TrackClip).start >= clip.end) {
-                lim = Math.min(lim, (c as TrackClip).start);
-            }
-        }
-        return lim;
-    }
-
-    onClipUpdate(clip : TrackClip) {
-        // _event_stream.add('update');
-    }
-
-    addClip() : TrackClip {
-        const clip = document.createElement('track-clip') as TrackClip;
-        clip.parent = this;
-        clip.start = 0;
-        clip.end = this.cell.duration;
-        this.root.querySelector('.track-timeline')?.append(clip);
-        return clip;
-    }
-
-    copyClip(clip : TrackClip) : TrackClip {
-        const copy = this.addClip();
-        copy.start = clip.start;
-        copy.end = clip.end;
-        return copy;
-    }
-
-    onZoom() {
-        if (!this.hidden) {
-            this.root.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
-        }
-        const timeline = this.root.querySelector('.track-timeline') as HTMLElement;
-        timeline.style.width = `${this.workspace.pixelWidth}px`;
-    }
-
 
     private setColor(c : TrackColor) {
         this.color = c;
@@ -489,7 +342,7 @@ export class Track extends HTMLElement {
         }
     }
 
-    private emitUpdate(action : string, value : any = null) {
+    emitUpdate(action : string, value : any = null) {
         this.dispatchEvent(new CustomEvent("update", {
             bubbles: false,
             composed: true,
@@ -535,14 +388,168 @@ export class Track extends HTMLElement {
         const el = this.root.querySelector(selector);
         if (el) el.innerHTML = value;
     }
+}
+
+
+
+/**
+ * This element is the right side of the track that contains clips
+ */
+export class TrackBody extends HTMLElement {
+    
+    static readonly ELEMENT = "track-body";
+
+    controls! : TrackControls;
+
+    get cell(): TunePadCell { return this.controls.cell; }
+
+    get name(): string { return this.cell.name; }
+
+    get workspace(): TrackWorkspace { return this.controls.workspace; }
+
+    get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
+
+    get maxBeats(): number { return this.workspace.maxBeats; }
+
+    /** is this track readonly? */
+    get readonly(): boolean { return this.workspace.readonly; }
+
+    get pixelsPerSec() : number { return this.pixelsPerBeat * this.cell.beatsPerSec; }
+
+    get duration() : number { return this.cell.duration; }
+
+    get durationMeasures() : number { return this.cell.durationMeasures; }
+
+    get beatsPerMeasure() : number { return this.cell.beatsPerMeasure; }
+
+    get color() : TrackColor { return this.controls.color; }
+
+    get playhead() : number { return this.workspace.playhead; }
+
+    /** audio buffer for playback */
+    buffer? : GrowableAudioBuffer;
+
+    /** waveform data for visualization */
+    waveform? : WaveformData;
+
+    /** music trace data for visualization */
+    trace? : MusicTrace;
+
+    /** muted or solo-muted and not soloed */
+    get silenced() : boolean { return this.controls.silenced; }
+
+    /** STATE hidden */
+    get hidden(): boolean { return this.controls.hidden; }
+    get visible(): boolean { return !this.hidden; }
+
+
+    private timeline : HTMLDivElement;
+
+    private _loaded = false; // used to prevent multiple connectedCallbacks on reordering
+
+
+    constructor() {
+        super();
+        this.timeline = document.createElement('div') as HTMLDivElement;
+        this.timeline.className = 'track-timeline';
+    }
+
+
+    async connectedCallback() {
+        if (this._loaded) return;
+
+        this.append(this.timeline);
+        this.showLoader('Loading...');
+
+        await this.waitForWindowLoad();
+        this._loaded = true;
+        this.timeline.style.width = `${this.workspace.pixelWidth}px`;
+
+
+        // --------- DEFAULT CLIP ------------
+        // create a default track-clip: eventually only do this once when the cell is created?
+        (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
+            this.hideLoader();
+            this.addClip();
+        }, { once: true });
+    }
+
+    disconnectedCallback() { }
+    attributeChangedCallback(name : string, oldValue : string, newValue : string) { }
+
+
+    async redraw(trace : MusicTrace | null = null) {
+        if (trace) {
+            this.trace = trace;
+            this.buffer = await this.cell.generateAudio((perc : number) => { });
+            this.waveform = this.buffer.toWaveform();
+        }
+        this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+    }
+
+    getLeftStop(clip : TrackClip) { 
+        let lim = 0;
+        const clips = this.querySelectorAll('track-clip');
+        for (const c of clips) {
+            if (c !== clip && (c as TrackClip).end <= clip.start) {
+                lim = Math.max(lim, (c as TrackClip).end);
+            }
+        }
+        return lim;
+    }
+
+    getRightStop(clip : TrackClip) {
+        let lim = this.maxBeats;
+        const clips = this.querySelectorAll('track-clip');
+        for (const c of clips) {
+            if (c !== clip && (c as TrackClip).start >= clip.end) {
+                lim = Math.min(lim, (c as TrackClip).start);
+            }
+        }
+        return lim;
+    }
+
+    addClip() : TrackClip {
+        const clip = document.createElement('track-clip') as TrackClip;
+        clip.parent = this;
+        clip.start = 0;
+        clip.end = this.cell.duration;
+        this.timeline.append(clip);
+        return clip;
+    }
+
+    copyClip(clip : TrackClip) : TrackClip {
+        const copy = this.addClip();
+        copy.start = clip.start;
+        copy.end = clip.end;
+        return copy;
+    }
+
+    onZoom() {
+        if (!this.hidden) {
+            this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+        }
+        this.timeline.style.width = `${this.workspace.pixelWidth}px`;
+    }
+
+    onClipUpdate(clip : TrackClip) {
+        this.controls.emitUpdate('clip');
+    }
+
+    private async waitForWindowLoad() : Promise<void> {
+        return new Promise((resolve) => {
+            if (document.readyState === 'complete') {
+                resolve();
+            } else {
+                window.addEventListener('load', () => {
+                    resolve();
+                });
+            }
+        });
+    }
 
     private showLoader(message : string) {
         this.classList.add('loading');
-        this.setHTML(message, '.track-loader');
-    }
-
-    private showError(message : string) {
-        this.showLoader(`❗&nbsp;${message}`);
     }
 
     private hideLoader() {

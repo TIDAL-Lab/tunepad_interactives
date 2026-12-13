@@ -2,171 +2,74 @@
  * TunePad DAW styles
  */
 
-.daw-track {
+.track {
     display: flex;
-    width: fit-content;
-    height: 7em;
-    padding: 0.5em 0;
-}
-
-.daw-track.dragging {
-    position: absolute;
-    z-index: 100;
-    left: 0em;
-    box-shadow: 0px 3px 5px #0003;
-    background-color: var(--daw-bg-color);
-}
-
-:host([hidden="true"]) .daw-track {
-    display: none;
-}
-
-:host(.highlight) .daw-track {
-    background-color: pink;
-}
-
-.daw-track .track-header-wrapper {
-    position: sticky;
-    left: 0em;
-    width: 17.5em;
-    border-left: 1.5em solid var(--daw-bg-color);
-    border-right: 1em solid var(--daw-bg-color);
-    background-color: var(--daw-bg-color);
-}
-
-.daw-track .track-header {
-    height: 100%;
+    flex-direction: column;
+    width: calc(200px - 0.75rem);
+    height: 5rem;
+    margin: 0 0.75rem 0.75rem 0.75rem;
     background-color: white;
     border-radius: 5px;
     box-shadow: 0 0.5em 0.5em #0003;
-    border-left: 2.25em solid var(--track-blue);
-    display: flex;
-    flex-direction: column;
+    border-left: 1.75rem solid var(--track-blue);
+    position: relative;
 }
 
-:host([color="blue"]) .track-header,
-:host([default-color="blue"]) .track-header {
-    border-left-color: var(--track-blue);
-}
-
-:host([color="red"]) .track-header,
-:host([default-color="red"]) .track-header {
-    border-left-color: var(--track-red);
-}
-
-:host([color="green"]) .track-header,
-:host([default-color="green"]) .track-header {
-    border-left-color: var(--track-green);
-}
-
-:host([color="yellow"]) .track-header,
-:host([default-color="yellow"]) .track-header {
-    border-left-color: var(--track-yellow);
-}
-
-:host([color="magenta"]) .track-header,
-:host([default-color="magenta"]) .track-header {
-    border-left-color: var(--track-magenta);
-}
-
-:host([color="orange"]) .track-header,
-:host([default-color="orange"]) .track-header {
-    border-left-color: var(--track-orange);
-}
-
-.track-header .track-icon {
-    background-image: url('../assets/images/instruments/drums.svg');
-    background-repeat: no-repeat;
-    background-position: center;
+.track.dragging {
     position: absolute;
-    background-size: 70%;
-    top: 1em;
-    left: 0;
-    width: 2.25em;
-    height: 2.25em;
+    z-index: 1000 !important;
+}
+
+:host([hidden="true"]) .track {
     display: none;
 }
 
-.track-header .track-handle {
+:host([color="blue"]) .track,
+:host([default-color="blue"]) .track {
+    border-left-color: var(--track-blue);
+}
+
+:host([color="red"]) .track,
+:host([default-color="red"]) .track {
+    border-left-color: var(--track-red);
+}
+
+:host([color="green"]) .track,
+:host([default-color="green"]) .track {
+    border-left-color: var(--track-green);
+}
+
+:host([color="yellow"]) .track,
+:host([default-color="yellow"]) .track {
+    border-left-color: var(--track-yellow);
+}
+
+:host([color="magenta"]) .track,
+:host([default-color="magenta"]) .track {
+    border-left-color: var(--track-magenta);
+}
+
+:host([color="orange"]) .track,
+:host([default-color="orange"]) .track {
+    border-left-color: var(--track-orange);
+}
+
+.track-handle {
     position: absolute;
     background-size: 70%;
     top: 0;
-    left: 0;
-    width: 2em;
-    height: 7.2em;
+    left: -1.75rem;
+    width: 1.75rem;
+    height: 5rem;
     cursor: ns-resize;
     touch-action: none;
     user-select: none;
 }
-.track-header .track-handle tunepad-icon {
+.track-handle tunepad-icon {
     fill: #fff9;
     display: block;
-    margin: 0.3rem;
+    margin: 0.4rem;
 }
-
-:host([color="blue"]) .track-icon {
-    background-image: url('../assets/images/instruments/piano.svg');
-}
-
-:host([color="red"]) .track-icon {
-    background-image: url('../assets/images/instruments/lyrics.svg');
-}
-
-:host([color="green"]) .track-icon {
-    background-image: url('../assets/images/instruments/drums.svg');
-}
-
-:host([color="yellow"]) .track-icon {
-    background-image: url('../assets/images/instruments/sampler.svg');
-}
-
-:host([color="magenta"]) .track-icon {
-    background-image: url('../assets/images/instruments/bass.svg');
-}
-
-:host([color="orange"]) .track-icon {
-    background-image: url('../assets/images/instruments/guitar.svg');
-}
-
-
-.track-timeline {
-    background-color: var(--track-bg-color);
-    min-width: 200px;
-    border-radius: 5px;
-    position: relative;
-    width: 100%;
-}
-
-:host(.loading) .track-timeline {
-    background: linear-gradient(110deg, #ccc 20%, var(--track-bg-color) 50%, #ccc 80%);
-    background-size: 200% 100%;
-    animation: strobe-sweep 1.2s ease-in-out infinite;
-    pointer-events: none;
-    user-select: none;
-}
-@keyframes strobe-sweep {
-  0% { background-position: 150% 0; }
-  100% { background-position: -50% 0; }
-}
-
-
-.daw-track .track-loader {
-    display: none;
-    pointer-events: none;
-    user-select: none;
-}
-
-:host(.loading) .daw-track .track-loader {
-    position: absolute;
-    color: rgba(0, 0, 0, 0.8);
-    display: block;
-    height: 7em;
-    left: 20em;
-    line-height: 7em;
-    font-size: 100%;
-    font-weight: bold;
-}
-
 
 .track-button-row {
     display: flex;
@@ -186,10 +89,6 @@
     font-size: 110%;
 }
 
-.track-button-row button.hidden {
-    display: none;
-}
-
 .track-button-row button:active {
     background-color: #ddd;
 }
@@ -207,12 +106,6 @@
     display: block;
     width: 18px;
     margin: 4px 2px;
-}
-
-:host([mute="true"]):not(:host([solo="true"])) .track-timeline,
-:host([solo-mute="true"]):not(:host([solo="true"])) .track-timeline {
-    background-color: transparent;
-    opacity: 0.35;
 }
 
 :host([mute="true"]):not(:host([solo="true"])) button.track-mute-button,
