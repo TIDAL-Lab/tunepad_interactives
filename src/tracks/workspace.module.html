@@ -1,17 +1,17 @@
-<div class="zoom-widget">
-    <tunepad-icon icon="zoom-out"></tunepad-icon>
-    <input type="range" id="zoom-level" name="zoom-level" min="0" max="15" value="5" step="1">
-    <tunepad-icon icon="zoom-in"></tunepad-icon>
-</div>
 <div id="daw">
-    <div class="daw-timeline-row">
+    <div class="zoom-widget">
+        <tunepad-icon icon="zoom-out"></tunepad-icon>
+        <input type="range" id="zoom-level" name="zoom-level" min="0" max="15" value="5" step="1">
+        <tunepad-icon icon="zoom-in"></tunepad-icon>
+    </div>
+
+    <div class="left-column">
         <div class="add-track-button-wrapper">
             <button class="add-track-button">Show/Hide Tracks</button>
         </div>
-        <track-ruler></track-ruler>
     </div>
-    <div class="no-tracks">No tracks added.</div>
-    <div class="tracks-row">
-        <div class="playline"></div>
+
+    <div class="right-column">
+        <track-ruler></track-ruler>
     </div>
 </div>

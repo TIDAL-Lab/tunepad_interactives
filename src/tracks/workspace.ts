@@ -16,7 +16,7 @@ import cssDefs from './definitions.module.css' with { type: 'css'};
 
 import html from './workspace.module.html';
 
-import { Track } from './track';
+import { TrackControls, TrackBody } from './track';
 import { TrackMenuStyles } from './menu';
 import { TrackRuler } from './ruler';
 import { showHideTracksDialog } from './dialogs';
@@ -25,12 +25,25 @@ export interface TunePadCell {
     get uuid() : string;
     get code() : string;
     get durationMeasures() : number;
+    name : string;
+    instrument : string;
+    duration : number;
+    beatsPerMeasure : number;
+    bpm : number;
+    beatsPerSec : number;
+    secsPerBeat : number;
+    generateWaveform(increment : number, progress : () => void) : Promise<any>;
+    generateAudio(progress : (perc : number) => void) : Promise<GrowableAudioBuffer>;
+    setAttribute(attrib: string, value: string) : void;
+    hasAttribute(attrib: string) : boolean;
+    getAttribute(attrib: string) : string | null;
+    recompile() : void;
 }
-
 
 export interface TunePadProject {
     get beatsPerMeasure() : number;
     get bpm() : number;
+    get readonly() : boolean;
 }
 
 export interface MusicTrace {
@@ -46,6 +59,24 @@ export interface MusicTrace {
     get noteCount(): number;
     get messages(): any; // iterable
     get warnings(): any; // iterable
+    draw(ctx : CanvasRenderingContext2D, startX : number, startY : number, pixelsPerBeat : number, height : number) : void;
+}
+
+export interface WaveformData {
+    get waveRate() : number;
+    get isEmpty() : boolean;
+    get duration() : number;
+    get samples() : number;
+    get wavepath() : SVGPathElement;
+    draw(ctx: CanvasRenderingContext2D, startX: number, centerY: number, pixelsPerSec: number, height: number) : void;
+}
+
+export interface GrowableAudioBuffer {
+    toAudioBuffer() : AudioBuffer;
+    toWAV() : Uint8Array;
+    downloadWAV(filename : string) : void;
+    toWAVBase64() : string;
+    toWaveform() : WaveformData;
 }
 
 
@@ -64,16 +95,13 @@ export class TrackWorkspace extends HTMLElement {
 
     private ph = 4.0;
     get playhead(): number { return this.ph; }
-    set playhead(p : number) {
-        this.ph = p;
-        this.movePlayline();
-    }
+    set playhead(p : number) { this.ph = p; }
+
+    get readonly(): boolean { return this.project.readonly; }
 
     get pixelsPerBeat(): number { return Math.round(8 + this.zoomFactor * 100); }
 
     get pixelsPerBar(): number { return this.pixelsPerBeat * this.beatsPerMeasure; }
-
-    get readonly(): boolean { return false; }
 
     get bpm(): number { return this.project.bpm; }
 
@@ -164,11 +192,21 @@ export class TrackWorkspace extends HTMLElement {
             });
         });
 
-        this.movePlayline();
-
         this.root.querySelector('.add-track-button')?.addEventListener('click', e => {
-            showHideTracksDialog(this.root.querySelectorAll('track-track'));
+            showHideTracksDialog(this.root.querySelectorAll('track-controls'));
         });
+
+        const container = this.root.querySelector('.right-column');
+        container?.addEventListener('scroll', () => {
+            const track = this.root.querySelector('track-body:nth-child(1 of track-body)');
+
+            window.requestAnimationFrame(() => {
+                const bcr = track?.getBoundingClientRect();
+                if (bcr) {
+                    ruler.scrollX = bcr.left;
+                }
+            });
+        }, { passive: true });
     }
 
 
@@ -195,22 +233,32 @@ export class TrackWorkspace extends HTMLElement {
         const name = cell.nodeName.toLowerCase();
         if (name === 'tunepad-cell' || name === 'tunepad-sample') {
             cell.removeEventListener('recompile', this.recompileEvent);
-            const track = this.root.querySelector(`track-track[uuid="${(cell as HTMLElement).getAttribute('uuid')}"]`);
-            track?.remove();
+            const controls = this.root.querySelector(`track-controls[uuid="${(cell as HTMLElement).getAttribute('uuid')}"]`);
+            const body = this.root.querySelector(`track-body[uuid="${(cell as HTMLElement).getAttribute('uuid')}"]`);
+            controls?.remove();
+            body?.remove();
         }
     }
 
     private addTrack(cell : Node) {
         const name = cell.nodeName.toLowerCase();
         if (name === 'tunepad-cell' || name === 'tunepad-sample') {
-            const track = document.createElement('track-track') as Track;
-            track.workspace = this;
-            const container = this.root.querySelector('.tracks-row') as HTMLElement;
-            track.setAttribute('uuid', `${(cell as HTMLElement).getAttribute('uuid')}`);
-            container.append(track);
+            const controls = document.createElement('track-controls') as TrackControls;
+            controls.workspace = this;
+            controls.cell = cell as unknown as TunePadCell;
+            controls.setAttribute('uuid', `${(cell as HTMLElement).getAttribute('uuid')}`);
+
+            const body = document.createElement('track-body') as TrackBody;
+            body.controls = controls;
+            body.setAttribute('uuid', `${(cell as HTMLElement).getAttribute('uuid')}`);
+            controls.track = body;
+
+            this.root.querySelector('.left-column')?.append(controls);
+            this.root.querySelector('.right-column')?.append(body);
+
             cell.addEventListener('recompile', this.recompileEvent);
 
-            track.addEventListener('update', e => {
+            controls.addEventListener('update', e => {
                 switch((e as CustomEvent).detail.action) {
                     case 'reorder': return this.reorderTracks();
                     case 'solo': return this.soloTrack();
@@ -222,25 +270,24 @@ export class TrackWorkspace extends HTMLElement {
     }
 
     private unsoloTrack() {
-        const scount = this.root.querySelectorAll('track-track[solo="true"]').length;
-        this.root.querySelectorAll('track-track').forEach(t => {
-            const track = t as Track;
+        const scount = this.root.querySelectorAll('track-controls[solo="true"]').length;
+        this.root.querySelectorAll('track-controls').forEach(t => {
+            const track = t as TrackControls;
             track.soloMute = (scount > 0 && !track.solo);
         });
     }
 
     private soloTrack() {
-        this.root.querySelectorAll('track-track').forEach(t => {
-            const track = t as Track;
+        this.root.querySelectorAll('track-controls').forEach(t => {
+            const track = t as TrackControls;
             track.soloMute = !track.solo;
         }); 
     }
 
     private reorderTracks() {
-        const tracks = this.root.querySelectorAll('track-track');
+        const tracks = this.root.querySelectorAll('track-controls');
         for (let i = 0; i < tracks.length; i++) {
-            const track = tracks[i] as Track;
-            track.order = i;
+            const track = tracks[i] as TrackControls;
             track.zIndex = 10 + tracks.length - i;
         }   
     }
@@ -249,16 +296,16 @@ export class TrackWorkspace extends HTMLElement {
         var z = this.root.querySelector('#zoom-level') as HTMLInputElement;
         this.zoomFactor = toNum(z.value, 5) / 10;
         (this.root.querySelector('track-ruler') as TrackRuler).onZoom();
-        const tracks = this.root.querySelectorAll('track-track').forEach(t => {
-            (t as Track).onZoom();
+        const tracks = this.root.querySelectorAll('track-body').forEach(t => {
+            (t as TrackBody).onZoom();
         });
-        this.movePlayline();
         this.emitUpdate('zoom');
     }
 
 
-    moveTrackUp(track : Track) {
-        const tracks = this.root.querySelectorAll('track-track');
+    moveTrackUp(track : TrackControls) {
+        /*
+        const tracks = this.root.querySelectorAll('track-controls');
         const container = this.root.querySelector('.tracks-row') as HTMLElement;
         let prev = null;
         for (let i = 0; i < tracks.length; i++) {
@@ -270,9 +317,11 @@ export class TrackWorkspace extends HTMLElement {
                 return;
             }
         }
+            */
     }
 
-    moveTrackDown(track : Track) {
+    moveTrackDown(track : TrackControls) {
+        /*
         const tracks = this.root.querySelectorAll('track-track');
         const container = this.root.querySelector('.tracks-row') as HTMLElement;
         let next = null;
@@ -285,13 +334,7 @@ export class TrackWorkspace extends HTMLElement {
                 return;
             }
         }
-    }
-
-    private movePlayline() {
-        const ruler = this.root.querySelector('track-ruler') as TrackRuler;
-        const playline = this.root.querySelector('.playline') as HTMLDivElement;
-        const bcr = ruler.getBoundingClientRect();
-        playline.style.left = `${bcr.left + this.playhead * this.pixelsPerBeat - 9}px`;
+            */
     }
 
 
@@ -306,10 +349,10 @@ export class TrackWorkspace extends HTMLElement {
     /**
      * For track recording when a track is being dragged or dropped
      */
-    public findInsertPoint(track : Track, y : number) : Track | null {
-        const tracks = this.root.querySelectorAll('track-track');
+    public findInsertPoint(track : TrackControls, y : number) : TrackControls | null {
+        const tracks = this.root.querySelectorAll('track-controls');
         for (const t of tracks) {
-            const target = t as Track;
+            const target = t as TrackControls;
             if (target !== track && target.visible) {
                 const bcr = target.getBoundingClientRect();
                 const y0 = bcr.top + 5;
