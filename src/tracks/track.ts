@@ -537,7 +537,7 @@ export class TrackBody extends HTMLElement {
     }
 
     onClipUpdate(clip : TrackClip) {
-        this.controls.emitUpdate('clip');
+        if (!this.readonly) this.controls.emitUpdate('clip');
     }
 
     private async waitForWindowLoad() : Promise<void> {

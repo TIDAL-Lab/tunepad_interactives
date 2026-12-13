@@ -235,7 +235,7 @@ export class TrackClip extends HTMLElement {
     private setView(v: string) {
         if (v !== this.view) {
             this.setAttribute('view', v);
-            this.emitUpdate('view');
+            this.parent.onClipUpdate(this);
         }
     }
 
@@ -304,7 +304,7 @@ export class TrackClip extends HTMLElement {
             copy.start = ph;
             copy.trim = ((ph - this.start) % this.beats) + this.trim;
             this.end = ph;
-            this.emitUpdate('split');
+            this.parent.onClipUpdate(this);
         } else {
             showMessageDialog('Playhead not in range.');
         }
@@ -314,41 +314,34 @@ export class TrackClip extends HTMLElement {
         const dup = this.parent.copyClip(this);
         dup.start += 1;
         dup.end += 1;
-        this.emitUpdate('copy');
+        this.parent.onClipUpdate(this);
     }
 
     private delete() {
         this.remove();
-        this.emitUpdate('delete');
+        this.parent.onClipUpdate(this);
     }
 
     private fillLeft() {
         this.trim = 0;
         this.start = this.parent.getLeftStop(this);
         this.redraw();
-        this.emitUpdate('fill-left');
+        this.parent.onClipUpdate(this);
     }
 
     private fillRight() {
         this.end = this.parent.getRightStop(this);
         this.redraw();
-        this.emitUpdate('fill-right');
+        this.parent.onClipUpdate(this);
     }
 
     private fillFull() {
         this.start = this.parent.getLeftStop(this);
         this.end = this.parent.getRightStop(this);
         this.redraw();
-        this.emitUpdate('fill-full');
+        this.parent.onClipUpdate(this);
     }
 
-    private emitUpdate(action : string, value : any = null) {
-        this.dispatchEvent(new CustomEvent("update", {
-            bubbles: false,
-            composed: true,
-            detail: { action, value }
-        }));
-    }
 
     private formatBeats(n: number): string {
         const s = this.quantize(n).toFixed(2);
