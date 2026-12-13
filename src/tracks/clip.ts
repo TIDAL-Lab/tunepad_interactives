@@ -5,7 +5,7 @@ import html from './clip.module.html';
 import styles from './clip.module.css' with {type: 'css'};
 import cssDefs from './definitions.module.css' with { type: 'css'};
 
-import { Track, WaveformData } from './track';
+import { TrackBody } from './track';
 import { TrackMenuStyles } from './menu';
 import { toNum } from './workspace';
 import { showMessageDialog } from './dialogs';
@@ -26,7 +26,7 @@ export class TrackClip extends HTMLElement {
     canvas: HTMLCanvasElement;
 
     /** track that contains this clip */
-    parent! : Track;  // gets set by the parent track when the clip is created
+    parent! : TrackBody;  // gets set by the parent track when the clip is created
 
     /** STATE: start time of this clip in beats */
     get start(): number { return this.attribToNum('start', 0); }

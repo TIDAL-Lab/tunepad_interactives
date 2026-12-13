@@ -13,7 +13,7 @@
 import messageHTML from './message-dialog.module.html';
 import showHideHTML from './showhide-dialog.module.html';
 
-import { Track } from './track';
+import { TrackControls } from './track';
 
 /**
  * Message dialog
@@ -62,7 +62,7 @@ export function showHideTracksDialog(trackList : any) {
     });
 
     const list = dialog.querySelector('.track-list') as HTMLUListElement;
-    trackList.forEach((track : Track) => {
+    trackList.forEach((track : TrackControls) => {
         const item = document.createElement('li');
         item.classList.add('track-item');
         const html = `
