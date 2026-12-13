@@ -126,23 +126,29 @@ track-ruler {
 }
 
 .shuttle {
-    width: 20px;
-    height: 1.25em;
     position: absolute;
-    border-radius: 10px;
+    width: 18px;
+    border-radius: 9px;
+    height: 2.75rem;
+    background-color: var(--track-text-color);
+    opacity: 0.8;
+    /*
     border-left: 13px solid transparent;
     border-right: 13px solid transparent;
     border-top: 36px solid var(--track-text-color);
+    */
 }
 
 .playline {
     position: absolute;
-    height: calc(100vh - 2rem);
     width: 2px;
     background-color: var(--track-text-color);
     z-index: 1;
     pointer-events: none;
-    top: 2.75rem;
+    left: 200px;
+    top: 0;
+    bottom: 0;
+    opacity: 0.8;
 }
 
 .bar-marker {

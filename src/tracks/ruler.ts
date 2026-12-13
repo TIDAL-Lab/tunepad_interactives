@@ -18,7 +18,6 @@ export class TrackRuler extends HTMLElement {
 
     set scrollX(sx : number) {
         this.style.left = `${sx}px`;
-        this.playline.style.display = (sx < 0) ? 'none' : 'block';
     }
 
 
@@ -27,11 +26,8 @@ export class TrackRuler extends HTMLElement {
         this.shuttle = document.createElement('div');
         this.shuttle.className = 'shuttle';
 
-        this.playline = document.createElement('div');
-        this.playline.className = 'playline';
-
+        this.playline = this.parentElement?.querySelector('.playline') as HTMLDivElement;
         this.append(this.shuttle);
-        this.append(this.playline);
     }
 
 
@@ -76,7 +72,7 @@ export class TrackRuler extends HTMLElement {
     private reposition() {
         const left = this.workspace.playhead * this.workspace.pixelsPerBeat - 15;
         this.shuttle.style.left = `${left}px`;
-        this.playline.style.left = `${left + 12}px`;
+        this.playline.style.left = `${left + 8}px`;
     }
 
 
@@ -118,7 +114,6 @@ export class TrackRuler extends HTMLElement {
             marker.append(label);
         }
         this.append(this.shuttle);
-        this.append(this.playline);
         this.reposition();
     }
 }
