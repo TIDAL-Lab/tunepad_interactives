@@ -48,7 +48,7 @@
 .add-track-button:hover { background-color: #d4d8dd; }
 .add-track-button:active { background-color: #c4c8cd; }
 
-track-body .track-timeline {
+track-body {
     margin: 0 0.75rem 0.75rem 0.75rem;
     background-color: var(--track-bg-color);
     min-width: 200px;
@@ -57,7 +57,7 @@ track-body .track-timeline {
     height: 5rem;
 }
 
-track-body.loading .track-timeline {
+track-body.loading {
     background: linear-gradient(110deg, #ccc 20%, var(--track-bg-color) 50%, #ccc 80%);
     background-size: 200% 100%;
     animation: strobe-sweep 1.2s ease-in-out infinite;

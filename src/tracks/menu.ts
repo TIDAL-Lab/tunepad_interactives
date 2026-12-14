@@ -52,24 +52,38 @@ export class TrackMenu extends HTMLElement {
         );
     }
 
+    private hide() {
+        this.classList.add('hidden');
+        this.parentElement?.style.removeProperty('z-index');
+    }
+
+    private show() {
+        this.classList.remove('hidden');
+        this.parentElement?.style.setProperty('z-index', '1000');
+    }
+
+    private toggle() {
+        (this.classList.contains('hidden')) ? this.show() : this.hide();
+    }
+
     async connectedCallback() {
         const container = this.parentElement!;
         if (this._loaded) return;
 
         container.addEventListener('pointerdown', (e) => {
-            this.classList.toggle('hidden');
+            this.toggle();
             e.stopPropagation();
             this.emitEvent('track-menu-open');
         });
         document.addEventListener('pointerdown', (e) => {
-            this.classList.add('hidden');
+            this.hide();
         });
         document.addEventListener('track-menu-open', (e) => {
             const origin = (e as CustomEvent).detail.origin;
-            if (origin !== this) this.classList.add('hidden');
+            if (origin !== this) this.hide();
         });
         this.addEventListener('track-menu-action', (e) => {
-            this.classList.add('hidden');
+            this.hide();
         });
         this._loaded = true;
     }

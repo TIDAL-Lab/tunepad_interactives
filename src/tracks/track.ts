@@ -58,6 +58,7 @@ export class TrackControls extends HTMLElement {
 
     set zIndex(i : number) {
         (this.root.querySelector('.track') as HTMLElement).style.zIndex = `${i}`;
+        this.track.style.zIndex = `${i}`;
     }
 
     /** STATE track is muted */
@@ -453,27 +454,21 @@ export class TrackBody extends HTMLElement {
     get visible(): boolean { return !this.hidden; }
 
 
-    private timeline : HTMLDivElement;
-
     private _loaded = false; // used to prevent multiple connectedCallbacks on reordering
 
 
     constructor() {
         super();
-        this.timeline = document.createElement('div') as HTMLDivElement;
-        this.timeline.className = 'track-timeline';
     }
 
 
     async connectedCallback() {
         if (this._loaded) return;
-
-        this.append(this.timeline);
         this.showLoader('Loading...');
-
         await this.waitForWindowLoad();
         this._loaded = true;
-        this.timeline.style.width = `${this.workspace.pixelWidth}px`;
+
+        this.style.width = `${this.workspace.pixelWidth}px`;
 
 
         // --------- DEFAULT CLIP ------------
@@ -524,7 +519,7 @@ export class TrackBody extends HTMLElement {
         clip.parent = this;
         clip.start = start;
         clip.end = start + this.cell.duration;
-        this.timeline.append(clip);
+        this.append(clip);
         return clip;
     }
 
@@ -539,7 +534,7 @@ export class TrackBody extends HTMLElement {
         if (!this.hidden) {
             this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         }
-        this.timeline.style.width = `${this.workspace.pixelWidth}px`;
+        this.style.width = `${this.workspace.pixelWidth}px`;
     }
 
     onClipUpdate(clip : TrackClip) {

@@ -289,7 +289,8 @@ export class TrackWorkspace extends HTMLElement {
         for (let i = 0; i < tracks.length; i++) {
             const track = tracks[i] as TrackControls;
             track.zIndex = 10 + tracks.length - i;
-        }   
+        }
+        (this.root.querySelector('.playline') as HTMLElement).style.zIndex = `${11 + tracks.length}`;
     }
 
     private zoom() {

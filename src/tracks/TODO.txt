@@ -1,11 +1,7 @@
-2.  reordering tracks --> move track body
-5.  daw-clip-menu-container
-    Don't have z-index = 1000;
-    Add z-index on click
-    Remove z-index on close
-6.  Add track button and deal with no tracks shown
-
-minimize / expand zoom widget
+1.  reordering tracks --> move track body
+2.  Add track button and deal with no tracks shown
+3.  minimize / expand zoom widget
+4.  cell editing
 
 Save / restore
 Editing music
@@ -13,6 +9,7 @@ Don't render audio and waveforms when DAW isn't visible
 Render extra measure of audio after end of clip??
 
 Big Pan volume adjustment labels
+Big indicator of playhead location
 
 Merge into tunepad_core
 Support audio playback
