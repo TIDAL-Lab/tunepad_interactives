@@ -225,7 +225,7 @@ export class TrackWorkspace extends HTMLElement {
     private updateTrack(cell : Node) {
         const name = cell.nodeName.toLowerCase();
         if (name === 'tunepad-cell' || name === 'tunepad-sample') {
-            console.log('updated', cell);
+            //console.log('updated', cell);
         }
     }
 

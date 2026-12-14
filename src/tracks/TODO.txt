@@ -1,5 +1,4 @@
 2.  reordering tracks --> move track body
-3.  when you change an instrument regenerate waveform and change track color
 5.  daw-clip-menu-container
     Don't have z-index = 1000;
     Add z-index on click

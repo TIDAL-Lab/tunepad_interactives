@@ -206,11 +206,17 @@ export class TrackControls extends HTMLElement {
 
 
         // --------- CELL UPDATE ------------
-        (this.cell as unknown as HTMLElement).addEventListener('update', e => {
+        (this.cell as unknown as HTMLElement).addEventListener('update-cell', e => {
             this.setDefaultColor();
             this.setName(this.name);
-            this.track.redraw();
+            const property = (e as CustomEvent).detail.property;
+            if (property === 'patch') {
+                this.track.redraw(this.track.trace);
+            } else {
+                this.track.redraw();
+            }
         });
+
 
         // --------- CELL NAME ------------
         const nameInput = this.root.querySelector('#track-name') as HTMLInputElement;
