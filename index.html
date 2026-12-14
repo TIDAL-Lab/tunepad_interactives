@@ -19,14 +19,10 @@ html, body {
     font-optical-sizing: auto;
     font-weight: normal;
     font-style: normal;
-    padding: 1.7rem 0;
-    margin: 0;
+    padding: 0;
+    margin: 1.7rem 1.5rem;
     background-color: rgba(241, 241, 241, 0.85);
     overscroll-behavior-x: none;
-}
-
-tunepad-cell {
-    display: none;
 }
 
 tunepad-cell.popup {
@@ -45,18 +41,10 @@ tunepad-cell.popup {
     max-width: 700px;
 }
 
-tunepad-cell::part(cell-menu) {
-    display: none;
+tunepad-cell-list {
+    display: block;
+    margin: 6rem;
 }
-
-tunepad-cell::part(theme-button) {
-    display: none;
-}
-
-tunepad-cell::part(timeline-mode-button) {
-    display: none;
-}
-
     </style>
 </head>
 <body>
