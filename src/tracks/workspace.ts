@@ -196,10 +196,8 @@ export class TrackWorkspace extends HTMLElement {
             showHideTracksDialog(this.root.querySelectorAll('track-controls'));
         });
 
-        const container = this.root.querySelector('.right-column');
-        container?.addEventListener('scroll', () => {
+        this.root.querySelector('.right-column')?.addEventListener('scroll', () => {
             const track = this.root.querySelector('track-body:nth-child(1 of track-body)');
-
             window.requestAnimationFrame(() => {
                 const bcr = track?.getBoundingClientRect();
                 if (bcr) {
@@ -251,10 +249,10 @@ export class TrackWorkspace extends HTMLElement {
             const body = document.createElement('track-body') as TrackBody;
             body.controls = controls;
             body.setAttribute('uuid', `${(cell as HTMLElement).getAttribute('uuid')}`);
-            controls.track = body;
+            controls.clips = body;
 
-            this.root.querySelector('.left-column')?.append(controls);
-            this.root.querySelector('.right-column')?.append(body);
+            this.root.querySelector('#track-controls-container')?.append(controls);
+            this.root.querySelector('#track-body-container')?.append(body);
 
             cell.addEventListener('recompile', this.recompileEvent);
 
@@ -304,31 +302,52 @@ export class TrackWorkspace extends HTMLElement {
     }
 
 
-    moveTrackUp(track : TrackControls) {
-        const tracks = this.root.querySelectorAll('track-controls');
-        const container = this.root.querySelector('.left-column') as HTMLElement;
+    moveTrackUp(controls : TrackControls) {
+        let container = this.root.querySelector('#track-controls-container') as HTMLElement;
         let prev = null;
-        for (let i = 0; i < tracks.length; i++) {
-            const target = tracks[i] as TrackControls;
-            if (target !== track && target.visible) {
+        for (let i = 0; i < container.children.length; i++) {
+            const target = container.children[i] as TrackControls;
+            if (target !== controls && target.visible) {
                 prev = target;
-            } else if (target == track) {
-                if (prev) container.insertBefore(track, prev);
+            } else if (target === controls) {
+                if (prev) container.insertBefore(controls, prev);
+                break;
+            }
+        }
+
+        container = this.root.querySelector('#track-body-container') as HTMLElement;
+        prev = null;
+        for (let i = 0; i < container.children.length; i++) {
+            const target = container.children[i] as TrackBody;
+            if (target !== controls.clips && target.visible) {
+                prev = target;
+            } else if (target === controls.clips) {
+                if (prev) container.insertBefore(controls.clips, prev);
                 return;
             }
         }
     }
 
-    moveTrackDown(track : TrackControls) {
-        const tracks = this.root.querySelectorAll('track-controls');
-        const container = this.root.querySelector('.left-column') as HTMLElement;
+    moveTrackDown(controls : TrackControls) {
+        let container = this.root.querySelector('#track-controls-container') as HTMLElement;
         let next = null;
-        for (let i = tracks.length - 1; i >= 0; i--) {
-            const target = tracks[i] as TrackControls;
-            if (target !== track && target.visible) {
+        for (let i = container.children.length - 1; i >= 0; i--) {
+            const target = container.children[i] as TrackControls;
+            if (target !== controls && target.visible) {
                 next = target;
-            } else if (target == track) {
-                if (next) next.after(track);
+            } else if (target === controls) {
+                if (next) next.after(controls);
+                break;
+            }
+        }
+        container = this.root.querySelector('#track-body-container') as HTMLElement;
+        next = null;
+        for (let i = container.children.length - 1; i >= 0; i--) {
+            const target = container.children[i] as TrackBody;
+            if (target !== controls.clips && target.visible) {
+                next = target;
+            } else if (target === controls.clips) {
+                if (next) next.after(controls.clips);
                 return;
             }
         }
@@ -346,15 +365,18 @@ export class TrackWorkspace extends HTMLElement {
     /**
      * For track recording when a track is being dragged or dropped
      */
-    public findInsertPoint(track : TrackControls, y : number) : TrackControls | null {
-        const tracks = this.root.querySelectorAll('track-controls');
-        for (const t of tracks) {
-            const target = t as TrackControls;
-            if (target !== track && target.visible) {
-                const bcr = target.getBoundingClientRect();
-                const y0 = bcr.top + 5;
-                const y1 = bcr.top + bcr.height;
-                if (y > y0 && y < y1) return target;
+    public findInsertPoint(track : HTMLElement, selector : string) : HTMLElement | null {
+        const b = track.getBoundingClientRect();
+        if (b) {
+            const y = b.top + b.height * 0.75;
+            const tracks = this.root.querySelectorAll(selector);
+            for (const t of tracks) {
+                const bcr = t.getBoundingClientRect();
+                if (t !== track && bcr.height > 0) {
+                    const y0 = bcr.top + 5;
+                    const y1 = bcr.top + bcr.height - 5;
+                    if (y > y0 && y < y1) return t as HTMLElement;
+                }
             }
         }
         return null;

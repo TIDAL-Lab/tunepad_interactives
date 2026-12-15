@@ -25,7 +25,7 @@ export class TrackControls extends HTMLElement {
 
     cell! : TunePadCell;   // gets set by workspace
 
-    track! : TrackBody;
+    clips! : TrackBody;
 
     workspace! : TrackWorkspace;   // gets set by workspace
 
@@ -58,14 +58,14 @@ export class TrackControls extends HTMLElement {
 
     set zIndex(i : number) {
         (this.root.querySelector('.track') as HTMLElement).style.zIndex = `${i}`;
-        this.track.style.zIndex = `${i}`;
+        this.clips.style.zIndex = `${i}`;
     }
 
     /** STATE track is muted */
     get mute() : boolean { return this.attribToBool('mute'); }
     set mute(m : boolean) {
         this.setAttribute('mute', `${m}`);
-        this.track.classList.toggle('silent', this.silenced);
+        this.clips.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -73,7 +73,7 @@ export class TrackControls extends HTMLElement {
     get solo() : boolean { return this.attribToBool('solo'); }
     set solo(s : boolean) {
         this.setAttribute('solo', `${s}`);
-        this.track.classList.toggle('silent', this.silenced);
+        this.clips.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -81,7 +81,7 @@ export class TrackControls extends HTMLElement {
     get soloMute() : boolean { return this.attribToBool('solo-mute'); }
     set soloMute(s : boolean) {
         this.setAttribute('solo-mute', `${s}`);
-        this.track.classList.toggle('silent', this.silenced);
+        this.clips.classList.toggle('silent', this.silenced);
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
     }
 
@@ -108,7 +108,7 @@ export class TrackControls extends HTMLElement {
     get visible(): boolean { return !this.hidden; }
     set hidden(h : boolean) {
         this.setAttribute('hidden', `${h}`);
-        this.track.classList.toggle('hidden', this.hidden);
+        this.clips.classList.toggle('hidden', this.hidden);
     }
 
 
@@ -122,6 +122,18 @@ export class TrackControls extends HTMLElement {
         this.root.innerHTML = html;
     }
 
+    disconnectedCallback() { }
+
+    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
+        if (oldValue === newValue) return;
+        if (name === 'color' && ValidColors.includes(newValue)) {
+            this.setColor(newValue as TrackColor);
+        }
+        else if (['mute', 'solo'].includes(name)) {
+            this.clips.classList.toggle('silent', this.silenced);
+        }
+    }
+
 
     async connectedCallback() {
         if (this._loaded) return;
@@ -131,10 +143,9 @@ export class TrackControls extends HTMLElement {
         // --------- CONTEXT MENU ------------
         this.root.querySelector('track-menu')?.addEventListener('track-menu-action', e => {
             const action = (e as CustomEvent).detail.action;
-            console.log(action);
             switch (action) {
                 case 'add-clip':
-                    this.track.addNewClip(this.workspace.playhead);
+                    this.clips.addNewClip(this.workspace.playhead);
                     break;
 
                 case 'edit-cell':
@@ -170,7 +181,7 @@ export class TrackControls extends HTMLElement {
                     return;
 
                 case 'download-audio':
-                    this.track.buffer?.downloadWAV(`${this.name}.wav`);
+                    this.clips.buffer?.downloadWAV(`${this.name}.wav`);
                     break;
             }
         });
@@ -202,7 +213,7 @@ export class TrackControls extends HTMLElement {
         (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
             this.setDefaultColor();
             this.setName(this.name);
-            this.track.redraw((e as CustomEvent).detail.trace);
+            this.clips.redraw((e as CustomEvent).detail.trace);
         });
 
 
@@ -212,9 +223,9 @@ export class TrackControls extends HTMLElement {
             this.setName(this.name);
             const property = (e as CustomEvent).detail.property;
             if (property === 'patch') {
-                this.track.redraw(this.track.trace);
+                this.clips.redraw(this.clips.trace);
             } else {
-                this.track.redraw();
+                this.clips.redraw();
             }
         });
 
@@ -265,25 +276,38 @@ export class TrackControls extends HTMLElement {
 
         // ---------- REORDER ----------
         if (!this.readonly) {
-            const track = this.root.querySelector('.track') as HTMLElement;
             let offY = -1;
             let dragging = false;
-            const spacer = document.createElement('div');
-            spacer.classList.add('track-spacer');
+            const leftSpacer = document.createElement('div');
+            leftSpacer.classList.add('track-spacer');
+
+            const rightSpacer = document.createElement('div');
+            rightSpacer.classList.add('track-spacer');
 
             // drag start
             this.root.querySelector('.track-handle')?.addEventListener("pointerdown", e => {
                 const boundsP = this.parentElement?.getBoundingClientRect();
-                const boundsT = track.getBoundingClientRect();
+                const boundsT = this.getBoundingClientRect();
                 const clientY = (e as PointerEvent).clientY;
+
                 if (boundsP && boundsT) {
                     dragging = true;
-                    track.classList.add('dragging');
-                    track.style.removeProperty('z-index');
-                    // 3rem for the show/hide button and 15px for a little offset when you first click
-                    track.style.top = `calc(3rem + ${boundsT.top - boundsP.top + 15}px)`;
+
+                    // 15px for a little offset when you first click
+                    const top = `${boundsT.top - boundsP.top + 15}px`;
+
+                    this.classList.add('dragging');
+                    this.style.removeProperty('z-index');
+                    this.style.top = top;
+                    this.parentElement?.insertBefore(leftSpacer, this);
+
+                    this.clips.classList.add('dragging');
+                    this.clips.style.removeProperty('z-index');
+                    this.clips.style.top = top;
+                    this.clips.parentElement?.insertBefore(rightSpacer, this.clips);
+
                     offY = clientY - (boundsT.top - boundsP.top);
-                    this.parentElement?.insertBefore(spacer, this);
+
                 }
             });
 
@@ -292,15 +316,22 @@ export class TrackControls extends HTMLElement {
                 e.preventDefault();
                 (e.target as HTMLElement).style.touchAction = 'none';
                 if (dragging) {
-                    const boundsT = track.getBoundingClientRect();
+                    const boundsT = this.getBoundingClientRect();
                     const boundsP = this.parentElement?.getBoundingClientRect();
                     if (boundsP && boundsT) {
-                        track.style.top = `calc(3rem + ${e.clientY - offY + 15}px)`; // 3rem for the show/hide button
-                        const target = this.workspace.findInsertPoint(this, e.clientY + boundsT.height * 0.75);
-                        if (target) {
-                            this.parentElement?.insertBefore(spacer, target);
+                        const top = `${e.clientY - offY + 15}px`;
+
+                        this.style.top = top;
+                        this.clips.style.top = top;
+
+                        const leftTarget = this.workspace.findInsertPoint(this, 'track-controls');
+                        const rightTarget = this.workspace.findInsertPoint(this.clips, 'track-body');
+                        if (leftTarget && rightTarget) {
+                            this.parentElement?.insertBefore(leftSpacer, leftTarget);
+                            this.clips.parentElement?.insertBefore(rightSpacer, rightTarget);
                         } else if (e.clientY > boundsP.bottom - boundsT.height / 2) {
-                            this.parentElement?.append(spacer);
+                            this.parentElement?.append(leftSpacer);
+                            this.clips.parentElement?.append(rightSpacer);
                         }
                     }
                 }
@@ -310,26 +341,20 @@ export class TrackControls extends HTMLElement {
             document.querySelector('body')?.addEventListener('pointerup', e => {
                 (e.target as HTMLElement).style.removeProperty("touch-action");
                 if (dragging) {
-                    this.parentElement?.insertBefore(this, spacer);
-                    spacer.remove();
-                    track.classList.remove('dragging');
-                    track.style.removeProperty('top');
+                    this.parentElement?.insertBefore(this, leftSpacer);
+                    leftSpacer.remove();
+                    this.classList.remove('dragging');
+                    this.style.removeProperty('top');
+
+                    this.clips.parentElement?.insertBefore(this.clips, rightSpacer);
+                    rightSpacer.remove();
+                    this.clips.classList.remove('dragging');
+                    this.clips.style.removeProperty('top');
+
                     dragging = false;
                     this.emitUpdate('reorder');
                 }
             });
-        }
-    }
-
-    disconnectedCallback() { }
-
-    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
-        if (oldValue === newValue) return;
-        if (name === 'color' && ValidColors.includes(newValue)) {
-            this.setColor(newValue as TrackColor);
-        }
-        else if (['mute', 'solo'].includes(name)) {
-            this.track.classList.toggle('silent', this.silenced);
         }
     }
 
@@ -708,59 +733,6 @@ class DAWTrack {
     }
   }
 
-  void _init() {
-
-    // set visibility of this track
-    if (hidden) root.classes.add('hidden');
-
-    root.querySelector('.track-timeline')?.style.width =
-        '${workspace.pixelWidth}px';
-
-
-    //---------------------------------------------------
-    // clip list
-    //---------------------------------------------------
-    for (DAWClip clip in clips) {
-      addClip(clip);
-    }
-
-    //---------------------------------------------------
-    // compile and render audio buffer
-    //---------------------------------------------------
-    _loadAudio(false);
-  }
-
-  void redraw() {
-    pan = pan;
-    gain = gain;
-    color = color; // should update the UI
-    mute = mute; // should update the UI
-    soloMute = soloMute;
-    solo = solo; // should update the UI
-
-    InputElement? nameInput =
-        root.querySelector('.track-title') as InputElement?;
-    nameInput?.value = name;
-
-    // set visibility of this track
-    root.classes.toggle('hidden', hidden);
-
-    root.classes.remove('dragging');
-
-    root.querySelector('.track-timeline')?.style.width =
-        '${workspace.pixelWidth}px';
-
-    root.querySelector('.track-timeline')?.children.clear();
-
-    clips.forEach((clip) {
-      addClip(clip);
-    });
-
-    //---------------------------------------------------
-    // compile and render audio buffer
-    //---------------------------------------------------
-    _loadAudio(false);
-  }
 
   Map toJSON() {
     List c = [];
@@ -783,55 +755,5 @@ class DAWTrack {
     };
   }
 
-  DAWTrack fromJSON(Map data) {
-    return new DAWTrack(gadget, workspace, data);
-  }
 
-  void addDefaultClip() {
-    addClip(DAWClip(this, {}));
-  }
-
-  void _loadAudio(bool refreshAudio) {
-    if (hidden) return;
-    _loaded = false;
-    Trace oldTrace = trace;
-    trace.clear();
-    waveform.clear();
-
-    _showLoader('Compiling python...');
-    workspace.requestTrace(gadget, (CompileResponse response) {
-      if (response.hasErrors) {
-        _showError('Error compiling python.');
-      } else {
-        this.trace = _buildTrace(response.outputs);
-
-        // if the trace hasn't changed, we're done...
-        if (trace.isEquivalent(oldTrace) && !refreshAudio) {
-          _hideLoader();
-          return;
-        }
-
-        clips.forEach((clip) {
-          clip.reshape();
-        });
-        _showLoader('Generating audio...');
-        workspace.requestAudio(gadget, trace, beats + 1,
-            (p) => _showLoader('Generating audio (${(p * 100).round()}%)'),
-            (b) {
-          if (b == null) {
-            _showError('Error loading audio.');
-          } else {
-            this.buffer = b;
-            _generateWaveform();
-            clips.forEach((clip) {
-              clip.redraw();
-            });
-            _hideLoader();
-            _loaded = true;
-          }
-        }, refreshAudio);
-      }
-    });
-  }
-}
 */

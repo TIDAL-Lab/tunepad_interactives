@@ -57,6 +57,13 @@ track-body {
     height: 5rem;
 }
 
+track-controls {
+    display: block;
+    width: calc(200px - 0.75rem);
+    height: 5rem;
+    margin: 0 0.75rem 0.75rem 0.75rem;
+}
+
 track-body.loading {
     background: linear-gradient(110deg, #ccc 20%, var(--track-bg-color) 50%, #ccc 80%);
     background-size: 200% 100%;
@@ -71,6 +78,13 @@ track-body.loading {
 
 track-body.silent { opacity: 0.35; }
 track-body.hidden { display: none; }
+
+
+track-body.dragging, track-controls.dragging {
+    position: absolute;
+    z-index: 1000 !important;
+    opacity: 0.9;
+}
 
 .track-spacer {
     width: calc(100% - 0.75rem);
@@ -188,10 +202,6 @@ track-controls, track-body {
     display: block;
 }
 
-track-controls:nth-child(1 of track-controls) {
-    margin-top: 4rem;
-}
-
-track-body:nth-child(1 of track-body) {
+#track-controls-container, #track-body-container {
     margin-top: 4rem;
 }

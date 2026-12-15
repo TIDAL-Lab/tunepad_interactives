@@ -3,15 +3,17 @@
         <div class="add-track-button-wrapper">
             <button class="add-track-button">Show/Hide Tracks</button>
         </div>
-    </div>
-
-    <div class="right-column">
-        <track-ruler></track-ruler>
-        <div class="playline"></div>
         <div class="zoom-widget">
             <tunepad-icon icon="zoom-out"></tunepad-icon>
             <input type="range" id="zoom-level" name="zoom-level" min="0" max="15" value="5" step="1">
             <tunepad-icon icon="zoom-in"></tunepad-icon>
         </div>
+        <div id="track-controls-container" style="position: relative;"></div>
+    </div>
+
+    <div class="right-column">
+        <track-ruler></track-ruler>
+        <div class="playline"></div>
+        <div id="track-body-container" style="position: relative;"></div>
     </div>
 </div>

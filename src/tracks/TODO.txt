@@ -1,14 +1,13 @@
-1.  reordering tracks --> move track body
-2.  Add track button and deal with no tracks shown
-3.  minimize / expand zoom widget
-4.  cell editing
+2.  redo layout and color scheme (move zoom widget)
+3.  Add track button and deal with no tracks shown
+4.  cell editing (replace solo button with edit button)
+5.  save waveform in the cell so that it doesn't need to be re-rendered by the timeline view??
+6.  Remove pan and replace with audio slider
 
 Save / restore
-Editing music
 Don't render audio and waveforms when DAW isn't visible
 Render extra measure of audio after end of clip??
 
-Big Pan volume adjustment labels
 Big indicator of playhead location
 
 Merge into tunepad_core

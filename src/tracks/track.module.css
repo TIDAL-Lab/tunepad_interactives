@@ -5,19 +5,12 @@
 .track {
     display: flex;
     flex-direction: column;
-    width: calc(200px - 0.75rem);
     height: 5rem;
-    margin: 0 0.75rem 0.75rem 0.75rem;
     background-color: white;
     border-radius: 5px;
     box-shadow: 0 0.5em 0.5em #0003;
     border-left: 1.75rem solid var(--track-blue);
     position: relative;
-}
-
-.track.dragging {
-    position: absolute;
-    z-index: 1000 !important;
 }
 
 :host([hidden="true"]) .track {
