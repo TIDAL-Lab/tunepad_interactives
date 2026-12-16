@@ -17,9 +17,8 @@ import cssDefs from './definitions.module.css' with { type: 'css'};
 import html from './workspace.module.html';
 
 import { TrackControls, TrackBody } from './track';
-import { TrackMenuStyles } from './menu';
 import { TrackRuler } from './ruler';
-import { showHideTracksDialog } from './dialogs';
+import { showTracksDialog } from './dialogs';
 
 export interface TunePadCell {
     get uuid() : string;
@@ -192,8 +191,8 @@ export class TrackWorkspace extends HTMLElement {
             });
         });
 
-        this.root.querySelector('.add-track-button')?.addEventListener('click', e => {
-            showHideTracksDialog(this.root.querySelectorAll('track-controls'));
+        this.root.querySelector('#add-track-button')?.addEventListener('click', e => {
+            showTracksDialog(this.root.querySelectorAll('track-controls'));
         });
 
         this.root.querySelector('.right-column')?.addEventListener('scroll', () => {

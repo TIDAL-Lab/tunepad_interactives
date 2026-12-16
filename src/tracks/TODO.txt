@@ -7,5 +7,4 @@ Save / restore
 Don't render audio and waveforms when DAW isn't visible
 Render extra measure of audio after end of clip??
 
-
 Merge into tunepad_core

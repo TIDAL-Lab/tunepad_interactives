@@ -42,7 +42,7 @@ export function showMessageDialog(message : string) {
 }
 
 
-export function showHideTracksDialog(trackList : any) {
+export function showTracksDialog(trackList : any) {
     const dialog = document.createElement('dialog') as HTMLDialogElement;
     dialog.innerHTML = showHideHTML;
     document.body.append(dialog);
