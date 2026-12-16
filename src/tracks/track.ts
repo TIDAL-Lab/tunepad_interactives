@@ -122,7 +122,10 @@ export class TrackControls extends HTMLElement {
         this.root.innerHTML = html;
     }
 
-    disconnectedCallback() { }
+    disconnectedCallback() {
+        this.removeEventListener('dragstart', this.#handleDragStart);
+    }
+
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {
         if (oldValue === newValue) return;
@@ -137,6 +140,8 @@ export class TrackControls extends HTMLElement {
 
     async connectedCallback() {
         if (this._loaded) return;
+
+        this.addEventListener('dragstart', this.#handleDragStart);
         await this.waitForWindowLoad();
         this._loaded = true;
 
@@ -242,6 +247,7 @@ export class TrackControls extends HTMLElement {
         }
 
         // ----------- PAN DIAL -----------
+        /*
         const panDial = this.root.querySelector('track-dial#pan-dial') as TrackDial;
         panDial.addEventListener('adjusted', e => {
             let v = (e as CustomEvent).detail.value;
@@ -255,8 +261,10 @@ export class TrackControls extends HTMLElement {
             panDial.setAttribute('name', 'PAN');
             if (!this.readonly) this.emitUpdate('pan', this.pan);
         });
+        */
 
         // ----------- GAIN DIAL -----------
+        /*
         const gainDial = this.root.querySelector('track-dial#gain-dial') as TrackDial;
         gainDial.addEventListener('adjusted', e => {
             const v = (e as CustomEvent).detail.value;
@@ -272,6 +280,7 @@ export class TrackControls extends HTMLElement {
             gainDial.setAttribute('name', 'VOL');
             if (!this.readonly) this.emitUpdate('gain', this.gain);
         });
+        */
 
 
         // ---------- REORDER ----------
@@ -294,7 +303,7 @@ export class TrackControls extends HTMLElement {
                     dragging = true;
 
                     // 15px for a little offset when you first click
-                    const top = `${boundsT.top - boundsP.top + 15}px`;
+                    const top = `${boundsT.top - boundsP.top + 8}px`;
 
                     this.classList.add('dragging');
                     this.style.removeProperty('z-index');
@@ -312,14 +321,14 @@ export class TrackControls extends HTMLElement {
             });
 
             // drag move
-            document.querySelector('body')?.addEventListener('pointermove', e => {
+            document.addEventListener('pointermove', e => {
                 e.preventDefault();
                 (e.target as HTMLElement).style.touchAction = 'none';
                 if (dragging) {
                     const boundsT = this.getBoundingClientRect();
                     const boundsP = this.parentElement?.getBoundingClientRect();
                     if (boundsP && boundsT) {
-                        const top = `${e.clientY - offY + 15}px`;
+                        const top = `${e.clientY - offY + 8}px`;
 
                         this.style.top = top;
                         this.clips.style.top = top;
@@ -338,7 +347,7 @@ export class TrackControls extends HTMLElement {
             });
 
             // drag end
-            document.querySelector('body')?.addEventListener('pointerup', e => {
+            document.addEventListener('pointerup', e => {
                 (e.target as HTMLElement).style.removeProperty("touch-action");
                 if (dragging) {
                     this.parentElement?.insertBefore(this, leftSpacer);
@@ -424,6 +433,8 @@ export class TrackControls extends HTMLElement {
         const el = this.root.querySelector(selector);
         if (el) el.innerHTML = value;
     }
+
+    #handleDragStart = (e : Event) => { e.preventDefault() };
 }
 
 

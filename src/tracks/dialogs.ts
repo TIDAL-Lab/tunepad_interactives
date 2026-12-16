@@ -76,8 +76,10 @@ export function showHideTracksDialog(trackList : any) {
             const checked = (e.target as HTMLInputElement).checked;
             if (checked) {
                 track.removeAttribute('hidden');
+                track.clips.classList.remove('hidden');
             } else {
                 track.setAttribute('hidden', 'true');
+                track.clips.classList.add('hidden');
             }
         });
         list.append(item);

@@ -1,14 +1,11 @@
-2.  redo layout and color scheme (move zoom widget)
-3.  Add track button and deal with no tracks shown
-4.  cell editing (replace solo button with edit button)
-5.  save waveform in the cell so that it doesn't need to be re-rendered by the timeline view??
-6.  Remove pan and replace with audio slider
+1.  Rig add track button
+2.  cell editing
+3.  big indicator of playhead location
+4.  Support audio playback
 
 Save / restore
 Don't render audio and waveforms when DAW isn't visible
 Render extra measure of audio after end of clip??
 
-Big indicator of playhead location
 
 Merge into tunepad_core
-Support audio playback

@@ -171,7 +171,7 @@ export class TrackWorkspace extends HTMLElement {
 
         ruler.addEventListener('scrub', e => {
             const delta = (e as CustomEvent).detail.value;
-            this.playhead += delta;
+            this.playhead = Math.max(0, this.playhead + delta);
             /*
                 this.pause();
                 if (context != null) {
@@ -197,12 +197,10 @@ export class TrackWorkspace extends HTMLElement {
         });
 
         this.root.querySelector('.right-column')?.addEventListener('scroll', () => {
-            const track = this.root.querySelector('track-body:nth-child(1 of track-body)');
+            const tracks = this.root.querySelector('#track-body-container');
             window.requestAnimationFrame(() => {
-                const bcr = track?.getBoundingClientRect();
-                if (bcr) {
-                    ruler.scrollX = bcr.left;
-                }
+                const bcr = tracks?.getBoundingClientRect();
+                if (bcr) ruler.scrollX = bcr.left;
             });
         }, { passive: true });
     }
@@ -368,13 +366,13 @@ export class TrackWorkspace extends HTMLElement {
     public findInsertPoint(track : HTMLElement, selector : string) : HTMLElement | null {
         const b = track.getBoundingClientRect();
         if (b) {
-            const y = b.top + b.height * 0.75;
+            const y = b.top + b.height * 0.5;
             const tracks = this.root.querySelectorAll(selector);
             for (const t of tracks) {
                 const bcr = t.getBoundingClientRect();
                 if (t !== track && bcr.height > 0) {
-                    const y0 = bcr.top + 5;
-                    const y1 = bcr.top + bcr.height - 5;
+                    const y0 = bcr.top;
+                    const y1 = bcr.top + bcr.height;
                     if (y > y0 && y < y1) return t as HTMLElement;
                 }
             }

@@ -3,20 +3,14 @@
     height: 100%;
     position: absolute;
     top: 0;
-    left: 20em;
+    left: 0;
     background-color: var(--track-blue);
-    display: flex;
-    flex-direction: column;
     border-radius: 5px;
-    border: 2px solid #0008;
+    border: 2px solid #0003;
 }
 
 .daw-clip:hover {
     border: 2px solid #000;
-}
-
-.daw-clip.highlight {
-    z-index: 2;
 }
 
 .daw-clip .control-point {
@@ -35,63 +29,57 @@
     display: block;
 }
 
-.daw-clip.highlight .control-point {
-    display: block;
-}
-
 .daw-clip .control-point.left {
     left: -11px;
-    top: 46%;
+    top: calc(50% - 11px);
 }
 
 .daw-clip .control-point.right {
     right: -11px;
-    top: 46%;
+    top: calc(50% - 11px);
 }
 
 .daw-clip.narrow .control-point.left {
-    top: 60%;
+    top: unset;
+    bottom: 0;
 }
 
 .daw-clip.narrow .control-point.right {
-    top: 35%;
+    top: 0;
 }
 
 .daw-clip .position-info,
 .daw-clip .left-trim-info,
 .daw-clip .right-trim-info {
     position: absolute;
-    bottom: -1em;
-    background-color: white;
-    border-radius: 6px;
-    border: 1px solid black;
+    bottom: 0;
     height: 2em;
     width: 12em;
-    color: black;
-    font-weight: normal;
-    font-size: 90%;
-    padding: 0 0.5em;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
     line-height: 2em;
     display: none;
     user-select: none;
 }
 
 .daw-clip .position-info {
-    left: 6px;
+    left: 1rem;
 }
 
 .daw-clip .left-trim-info {
-    left: 6px;
+    left: 1rem;
 }
 
 .daw-clip .right-trim-info {
-    right: 6px;
+    right: 1rem;
+    text-align: right;
 }
 
 .position-info.visible,
 .left-trim-info.visible,
 .right-trim-info.visible {
-    display: flex;
+    display: block;
 }
 
 .daw-clip[color="blue"] {
@@ -118,34 +106,8 @@
     background-color: var(--track-orange);
 }
 
-.daw-clip-header {
-    height: 1.75em;
-    font-size: 90%;
-    font-weight: normal;
-    background-color: #0005;
-    color: white;
-    padding: 0.2em 0.4em;
-    user-select: none;
-    border-top-left-radius: 3px;
-    border-top-right-radius: 3px;
-    display: flex;
-    position: relative;
-}
-
-.daw-clip.narrow .daw-clip-header {
-    overflow: hidden;
-    padding: 0;
-}
-
-.clip-name {
-    flex: 1;
-    overflow-y: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .daw-clip-menu-container {
-    position: sticky;
+    position: absolute;
     right: 0;
     user-select: none;
     touch-action: none;
@@ -174,21 +136,15 @@
     display: none;
 }
 
-.clip-menu {
-    margin: 0;
-    left: unset;
+canvas {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
     right: 0;
-}
-
-.daw-clip-data {
-    flex: 1;
-    border-bottom-left-radius: 5px;
-    border-bottom-right-radius: 5px;
-    overflow: hidden;
-}
-
-.daw-clip-data canvas {
     margin: 0px;
+    width: 100%;
+    pointer-events: none;
 }
 
 .daw-clip track-menu {

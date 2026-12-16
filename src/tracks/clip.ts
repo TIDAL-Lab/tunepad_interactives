@@ -92,7 +92,7 @@ export class TrackClip extends HTMLElement {
         this.root = this.attachShadow({ mode: 'open' });
         this.root.adoptedStyleSheets.push(cssDefs, styles, TrackMenuStyles);
         this.root.innerHTML = html;
-        this.canvas = this.root.querySelector('.daw-clip-data canvas') as HTMLCanvasElement;
+        this.canvas = this.root.querySelector('canvas') as HTMLCanvasElement;
     }
 
 
@@ -246,9 +246,9 @@ export class TrackClip extends HTMLElement {
         clip.setAttribute('color', this.parent.color);
         this.setHTML(`start: ${this.startString} beats`, '.position-info');
         this.setHTML(`trim: ${this.trimString} beats`, '.left-trim-info');
-        this.setHTML(`duration: ${this.durationString} beats`, '.right-trim-info');
+        this.setHTML(`${this.durationString} beats`, '.right-trim-info');
         this.setName(this.name);
-        const bcr = this.root.querySelector('.daw-clip-data')?.getBoundingClientRect();
+        const bcr = this.root.querySelector('.daw-clip')?.getBoundingClientRect();
         if (!bcr) return;
         
         const ctx = this.canvas.getContext('2d')!;
