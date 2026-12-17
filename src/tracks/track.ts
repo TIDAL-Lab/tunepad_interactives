@@ -546,6 +546,10 @@ export class TrackBody extends HTMLElement {
     attributeChangedCallback(name : string, oldValue : string, newValue : string) { }
 
 
+    resize() {
+        this.style.width = `${this.workspace.pixelWidth}px`;
+    }
+
     async reload() {
         this.showLoader('Loading...');
         this.buffer = await this.cell.generateAudio((perc : number) => { });

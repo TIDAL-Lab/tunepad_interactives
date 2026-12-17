@@ -1,6 +1,6 @@
-1. bars in project menu
 2. cell editing
-
+3. test time signature change
+4. test bars change
 
 Merge into tunepad_core:
 * Rig add track button

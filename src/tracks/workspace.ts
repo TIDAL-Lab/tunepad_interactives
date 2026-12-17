@@ -97,6 +97,7 @@ interface ClockSubscriber {
 abstract class TunePadAudio {
 
     abstract get bpm() : number;
+    abstract get bars() : number;
     abstract get meter() : string;
     abstract get beatsPerMeasure() : number;
     abstract get beatValue() : number;
@@ -171,7 +172,7 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     get beatsPerMeasure(): number { return this.project.beatsPerMeasure; }
 
-    get bars(): number { return 30; } //return this.project.bars; }
+    get bars(): number { return this.audio.bars; }
     
     get maxBeats(): number { return this.bars * this.beatsPerMeasure; }
 
@@ -196,6 +197,7 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
         this.observer = new MutationObserver(this.projectUpdated);
         this.project = document.querySelector('tunepad-project') as unknown as TunePadProject;
         this.ruler = this.root.querySelector('track-ruler') as TrackRuler;
+        this.audio.addSubscriber(this);
     }
 
 
@@ -276,6 +278,7 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
         this.observer.disconnect();
         const projectMenu = document.querySelector('tunepad-project-menu');
         projectMenu?.removeEventListener('action', this.#menuEvents);
+        this.audio.removeSubscriber(this);
     }
 
 
@@ -488,6 +491,10 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
     onClockReset() { this.stop(); }
     onClockTimeChange() { this.ruler.reposition(); }
     onKeyChange() { }
+    onBarsChange() {
+        this.tracks.forEach(track => (track as TrackBody).resize());
+        this.ruler.redraw();
+    }
 
 
     private emitUpdate(action : string, value : any = null) {

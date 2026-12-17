@@ -43,7 +43,8 @@ export class TrackRuler extends HTMLElement {
         this.addEventListener('pointerdown', e => {
             const bcr = this.getBoundingClientRect();
             const offset = Math.max(0, e.clientX - bcr.left);
-            this.emitEvent('move', offset / this.workspace.pixelsPerBeat);
+            const beat = Math.round(offset / this.workspace.pixelsPerBeat * 8) / 8;
+            this.emitEvent('move', beat);
             this.reposition();
         });
 
@@ -78,8 +79,6 @@ export class TrackRuler extends HTMLElement {
 
     onZoom() { this.redraw(); }
 
-    onResize() { this.redraw(); }
-
 
     private emitEvent(action : "scrub" | "move", value : number) {
         this.dispatchEvent(new CustomEvent(action, {
@@ -89,7 +88,7 @@ export class TrackRuler extends HTMLElement {
         }));
     }
 
-    private redraw() {
+    redraw() {
         this.innerHTML = '';
         this.style.width = `${this.workspace.pixelWidth}px`;
 
