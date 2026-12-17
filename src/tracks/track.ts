@@ -110,7 +110,7 @@ export class TrackControls extends HTMLElement {
     panNode? : StereoPannerNode;
 
     /** STATE hidden */
-    get hidden(): boolean { return this.attribToBool('hidden'); }
+    get hidden(): boolean { return this.attribToBool('hidden') || this.workspace.isHidden; }
     get visible(): boolean { return !this.hidden; }
     set hidden(h : boolean) {
         this.setAttribute('hidden', `${h}`);
@@ -127,11 +127,6 @@ export class TrackControls extends HTMLElement {
         this.root.adoptedStyleSheets.push(cssDefs, styles, TrackMenuStyles);
         this.root.innerHTML = html;
     }
-
-    disconnectedCallback() {
-        this.removeEventListener('dragstart', this.#handleDragStart);
-    }
-
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {
         if (oldValue === newValue) return;
@@ -218,28 +213,6 @@ export class TrackControls extends HTMLElement {
                 this.emitUpdate(this.solo ? 'solo' : 'unsolo');
             }
         });
-
-
-        // --------- CELL RECOMPILE ------------
-        (this.cell as unknown as HTMLElement).addEventListener('recompile', async e => {
-            this.setDefaultColor();
-            this.setName(this.name);
-            this.clips.redraw((e as CustomEvent).detail.trace);
-        });
-
-
-        // --------- CELL UPDATE ------------
-        (this.cell as unknown as HTMLElement).addEventListener('update-cell', e => {
-            this.setDefaultColor();
-            this.setName(this.name);
-            const property = (e as CustomEvent).detail.property;
-            if (property === 'patch') {
-                this.clips.redraw(this.clips.trace);
-            } else {
-                this.clips.redraw();
-            }
-        });
-
 
         // --------- CELL NAME ------------
         const nameInput = this.root.querySelector('#track-name') as HTMLInputElement;
@@ -377,7 +350,37 @@ export class TrackControls extends HTMLElement {
                 }
             });
         }
+
+        // --------- CELL RECOMPILE and UPDATE ------------
+        (this.cell as unknown as HTMLElement).addEventListener('recompile', this.#cellRecompileEvent);
+        (this.cell as unknown as HTMLElement).addEventListener('update-cell', this.#cellUpdateEvent);
     }
+
+    disconnectedCallback() {
+        this.removeEventListener('dragstart', this.#handleDragStart);
+        (this.cell as unknown as HTMLElement).removeEventListener('update-cell', this.#cellUpdateEvent);
+        (this.cell as unknown as HTMLElement).removeEventListener('recompile', this.#cellRecompileEvent);
+    }
+
+
+    #cellUpdateEvent = (e : Event) => {
+        this.setDefaultColor();
+        this.setName(this.name);
+        const { property } = (e as CustomEvent).detail;
+        if (property === 'patch') {
+            this.clips.redraw(this.clips.trace);
+        } else {
+            this.clips.redraw();
+        }
+    }
+
+
+    #cellRecompileEvent = (e : Event) => {
+        this.setDefaultColor();
+        this.setName(this.name);
+        this.clips.redraw((e as CustomEvent).detail.trace);
+    }
+
 
     getDragY() : number {
         const track = this.root.querySelector('.daw-track') as HTMLElement;
@@ -503,7 +506,7 @@ export class TrackBody extends HTMLElement {
 
     /** STATE hidden */
     get hidden(): boolean { return this.controls.hidden; }
-    get visible(): boolean { return !this.hidden; }
+    get visible(): boolean { return this.controls.visible; }
 
     get muteNode() : GainNode | undefined { return this.controls.muteNode; }
     get gainNode() : GainNode | undefined { return this.controls.gainNode; }
@@ -541,6 +544,15 @@ export class TrackBody extends HTMLElement {
 
     disconnectedCallback() { }
     attributeChangedCallback(name : string, oldValue : string, newValue : string) { }
+
+
+    async reload() {
+        this.showLoader('Loading...');
+        this.buffer = await this.cell.generateAudio((perc : number) => { });
+        this.waveform = this.buffer.toWaveform();
+        this.hideLoader();
+        this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
+    }
 
 
     play(dest : AudioNode) {
@@ -581,12 +593,15 @@ export class TrackBody extends HTMLElement {
     }
 
     async redraw(trace : MusicTrace | null = null) {
-        if (trace) {
-            this.trace = trace;
-            this.buffer = await this.cell.generateAudio((perc : number) => { });
-            this.waveform = this.buffer.toWaveform();
+        if (trace) this.trace = trace;
+
+        if (this.visible) {
+            if (trace) {
+                this.buffer = await this.cell.generateAudio((perc : number) => { });
+                this.waveform = this.buffer.toWaveform();
+            }
+            this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
         }
-        this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).redraw());
     }
 
     getLeftStop(clip : TrackClip) { 

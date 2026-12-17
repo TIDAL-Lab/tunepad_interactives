@@ -138,7 +138,7 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     static readonly ELEMENT = "track-workspace";
 
-    static observedAttributes = [ "zoom" ];
+    static observedAttributes = [ "zoom", "hidden" ];
 
     private root : ShadowRoot;
     private observer : MutationObserver;
@@ -153,7 +153,9 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     get isPlaying(): boolean { return this.audio.isPlaying(this); }
 
-    get isVisible(): boolean { return this.getAttribute('hidden') !== 'true'; }
+    get isVisible(): boolean { return !this.isHidden; }
+
+    get isHidden(): boolean { return this.getAttribute('hidden') === 'true'; }
 
     get context(): AudioContext | undefined { return this.audio.context; }
 
@@ -279,7 +281,13 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {
         if (oldValue === newValue) return;
-        if (name === 'zoom') { this.zoomFactor = (toNum(newValue, 0.5)); }
+        if (name === 'zoom') {
+            this.zoomFactor = (toNum(newValue, 0.5));
+        } else if (name === 'hidden') {
+            if (this.isVisible) {
+                this.tracks.forEach(t => (t as TrackBody).reload());
+            }
+        }
     }
 
 

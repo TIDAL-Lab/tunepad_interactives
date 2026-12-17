@@ -1,11 +1,13 @@
-1.  Rig add track button
-2.  cell editing
-3.  Total beat duration in project menu bar
+1. bars in project menu
+2. cell editing
 
-TrackControls register / unregister global event listeners
 
-Save / restore
-Don't render audio and waveforms when DAW isn't visible
-Render extra measure of audio after end of clip??
+Merge into tunepad_core:
+* Rig add track button
 
-Merge into tunepad_core
+Merge into District65
+* Save / restore
+
+Later:
+* TrackControls register / unregister global event listeners
+* Render extra measure of audio after end of clip??
