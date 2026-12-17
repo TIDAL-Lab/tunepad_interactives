@@ -86,6 +86,9 @@ export class TrackClip extends HTMLElement {
 
     private _loaded = false;
 
+    /** loops of audio cued up so far (so that we can stop them on pause) */
+    private _queued : Map<number, AudioBufferSourceNode> = new Map();
+
 
     constructor() {
         super();
@@ -222,6 +225,98 @@ export class TrackClip extends HTMLElement {
             this.redraw();
         }
     }
+
+    pause() {
+        for (const a of this._queued.values()) { a.stop(); }
+    }
+
+    /** old animate function */
+    cueAudio(dest : AudioNode) {
+        const P = this.parent.playhead;
+
+        // play each repeated loop with a separate buffer source node
+        if (this.parent.isLoaded && P >= this.start - 0.5 && P < this.end) {
+            let A = this.start; // start of loop in beats
+            let B = Math.min(this.end, this.start + this.beats - this.trim); // end of loop in beats
+            let T = this.trim; // left trim amount
+            let loop = 0;
+            let delay = 0, offset = 0, duration = 0;
+
+            // check each loop
+            while (A < this.end) {
+                // cue this loop a half-beat in the future
+                if (P < A && P > A - 0.5 && !this._queued.has(loop)) {
+                    delay = (A - P);
+                    offset = T;
+                    duration = (B - A);
+                    this._scheduleLoop(loop, delay, offset, duration, dest);
+                    break;
+                } else if (P >= A && P < B && !this._queued.has(loop)) {
+                    delay = 0;
+                    offset = (P - A + T);
+                    duration = (B - P);
+                    this._scheduleLoop(loop, delay, offset, duration, dest);
+                    break;
+                } else {
+                    A = B;
+                    B = Math.min(this.end, B + this.beats);
+                    T = 0;
+                    loop++;
+                }
+            }
+        }
+    }
+
+    _scheduleLoop(loop : number, delay : number, offset : number, duration : number, dest : AudioNode) {
+        let now = dest.context!.currentTime!;
+        delay *= 60 / this.parent.bpm;
+        offset *= 60 / this.parent.bpm;
+        duration *= 60 / this.parent.bpm;
+
+        const buffer = this.parent.buffer?.toAudioBuffer();
+        if (buffer) {
+            const absn = new AudioBufferSourceNode(dest.context!);
+            absn.connect(dest);
+            absn.buffer = buffer;
+            absn.start(now + delay, offset, duration);
+            absn.addEventListener('ended', e => {
+                absn.disconnect();
+                this._queued.delete(loop);
+            });
+            this._queued.set(loop, absn);
+        }
+    }
+
+
+    scrubAudio(start : number, duration : number, dest : AudioNode) {
+        if (this.parent.isLoaded && start >= this.start && start < this.end) {
+            let s = (start - this.start + this.trim) % this.beats;
+            const now = dest.context!.currentTime!;
+            s *= 60 / this.parent.bpm;
+            const b = this.parent.buffer?.toAudioBuffer();
+            if (b && !this._scrubber) {
+                const gain = new GainNode(dest.context!);
+                gain.connect(dest);
+                gain.gain?.setValueAtTime(0, now);
+                gain.gain?.linearRampToValueAtTime(0.5, now + duration / 2);
+                gain.gain?.linearRampToValueAtTime(0, now + duration);
+
+                this._scrubber = new AudioBufferSourceNode(dest.context!);
+                this._scrubber.connect(gain);
+                this._scrubber.buffer = b;
+                this._scrubber.start(0, s, duration);
+                this._scrubber.addEventListener('ended', e => {
+                    this._scrubber?.disconnect();
+                    gain.disconnect();
+                    this._scrubber = undefined;
+               });
+            }
+        }
+    }
+
+    private _scrubber? : AudioBufferSourceNode;
+
+
 
     private setName(name: string) {
         this.setHTML(name, '.clip-name');
@@ -372,108 +467,3 @@ export class TrackClip extends HTMLElement {
         return this.hasAttribute(attrib) ? `${this.getAttribute(attrib)}` : defValue;
     }
 }
-
-
-
-/*
-  /// Audio buffer and waveform
-  GrowableAudioBuffer get buffer => parent.buffer;
-
-  void play(AudioNode dest) {
-    _cueAudio(dest);
-  }
-
-  void pause() {
-    for (AudioBufferSourceNode absn in _queued.values) {
-      absn.stop();
-    }
-  }
-
-  void animate(AudioNode dest) {
-    _cueAudio(dest);
-  }
-
-  void _cueAudio(AudioNode dest) {
-    num P = workspace.playhead;
-
-    // play each repeated loop with a separate buffer source node
-    if (isLoaded && P >= start - 0.5 && P < end) {
-      num A = start; // start of loop in beats
-      num B = min(end, start + beats - trim); // end of loop in beats
-      num T = trim; // left trim amount
-      int loop = 0;
-      num delay = 0, offset = 0, duration = 0;
-
-      // check each loop
-      while (A < end) {
-        // cue this loop a half-beat in the future
-        if (P < A && P > A - 0.5 && _queued[loop] == null) {
-          delay = (A - P);
-          offset = T;
-          duration = (B - A);
-          _scheduleLoop(loop, delay, offset, duration, dest);
-          break;
-        } else if (P >= A && P < B && _queued[loop] == null) {
-          delay = 0;
-          offset = (P - A + T);
-          duration = (B - P);
-          _scheduleLoop(loop, delay, offset, duration, dest);
-          break;
-        } else {
-          A = B;
-          B = min(end, B + beats);
-          T = 0;
-          loop++;
-        }
-      }
-    }
-  }
-
-  void _scheduleLoop(
-      int loop, num delay, num offset, num duration, AudioNode dest) {
-    num now = dest.context!.currentTime!;
-    delay *= 60 / workspace.bpm;
-    offset *= 60 / workspace.bpm;
-    duration *= 60 / workspace.bpm;
-
-    var absn = AudioBufferSourceNode(dest.context!);
-    absn.connectNode(dest);
-    absn.buffer = buffer.toAudioBuffer();
-    absn.start(now + delay, offset, duration);
-    absn.onEnded.listen((e) {
-      absn.disconnect();
-      _queued.remove(loop);
-    });
-    _queued[loop] = absn;
-  }
-
-  void scrubAudio(num start, num duration, AudioNode dest) {
-    if (isLoaded && start >= this.start && start < this.end) {
-      num s = (start - this.start + trim) % beats;
-      num now = dest.context!.currentTime!;
-      s *= 60 / workspace.bpm;
-      AudioBuffer? b = buffer.toAudioBuffer();
-      if (b != null && _scrubber == null) {
-        GainNode gain = GainNode(dest.context!);
-        gain.connectNode(dest);
-        gain.gain?.setValueAtTime(0, now);
-        gain.gain?.linearRampToValueAtTime(0.5, now + duration / 2);
-        gain.gain?.linearRampToValueAtTime(0, now + duration);
-
-        _scrubber = AudioBufferSourceNode(dest.context!);
-        _scrubber?.connectNode(gain);
-        _scrubber?.buffer = b;
-        _scrubber?.start(0, s, duration);
-        _scrubber?.onEnded.listen((e) {
-          _scrubber?.disconnect();
-          gain.disconnect();
-          _scrubber = null;
-        });
-      }
-    }
-  }
-
-  AudioBufferSourceNode? _scrubber;
-
-
-  */

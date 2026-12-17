@@ -16,26 +16,6 @@
 
 class DAWWorkspace with ClockSubscriber {
 
-  late Element container;
-
-  PlayClock get clock => project.clock;
-
-
-  num get playhead => clock.beats;
-  set playhead(num ph) {
-    clock.setTime(ph.clamp(0, maxBeats));
-    ruler.reposition();
-  }
-
-  final Dropbook dropbook;
-
-  AudioContext? get context => clock.context;
-
-  /// used to refresh audio if necessary
-  int _last_tempo = 90;
-  String _last_meter = '4/4'; // time signature
-  String _last_key = 'C major'; // musical key
-
   List prevTracks = [];
 
   DAWWorkspace(this.dropbook, this.datastore) {
@@ -46,15 +26,6 @@ class DAWWorkspace with ClockSubscriber {
       }
     });
 
-    querySelector('#daw-play-button')?.onClick.listen((e) {
-      play();
-    });
-    querySelector('#daw-pause-button')?.onClick.listen((e) {
-      pause();
-    });
-    querySelector('#daw-stop-button')?.onClick.listen((e) {
-      stop();
-    });
   }
 
 
@@ -101,85 +72,6 @@ class DAWWorkspace with ClockSubscriber {
     }
   }
 
-
-  bool get isPlaying => (clock.isPlaying(this));
-
-  void play() {
-    if (!isPlaying && context != null) {
-      querySelector('#daw-play-button')?.classes.add('hidden');
-      querySelector('#daw-pause-button')?.classes.remove('hidden');
-      clock.play(this);
-      tracks.forEach((track) {
-        track.play(context!.destination!);
-      });
-      window.animationFrame.then(animate);
-      dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-play-playbook');
-    }
-  }
-
-  void pause() {
-    if (isPlaying) {
-      querySelector('#daw-play-button')?.classes.remove('hidden');
-      querySelector('#daw-pause-button')?.classes.add('hidden');
-      clock.pause(this);
-      tracks.forEach((track) {
-        track.pause();
-      });
-      dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-pause-playbook');
-    }
-  }
-
-  void stop() {
-    pause();
-    querySelector('#daw-play-button')?.classes.remove('hidden');
-    querySelector('#daw-pause-button')?.classes.add('hidden');
-    playhead = 0;
-    container.scrollTo(0, 0);
-    dropbook.playbookLog.logEvent(dropbook.project.id, 'daw-pause-playbook');
-  }
-
-  void animate(num t) {
-    if (isPlaying && context != null) {
-      ruler.reposition();
-      autoscroll();
-      tracks.forEach((track) {
-        track.animate(context!.destination!);
-      });
-      window.animationFrame.then(animate);
-      if (playhead >= maxBeats) {
-        pause();
-        playhead = maxBeats;
-      }
-    }
-  }
-
-  void autoscroll() {
-    var bcr = container.getBoundingClientRect();
-    container.scrollTo(playhead * pixelsPerBeat - bcr.width * 0.5, 0);
-  }
-
-  //------------------------------------------------------------------------
-  // PLAY CLOCK CALLBACKS -- ClockSubscriber Interface
-  //------------------------------------------------------------------------
-  void onTempoChange() {
-    stop();
-  }
-
-  void onTimeSignatureChange() {
-    stop();
-  }
-
-  /// called whenever restart is called by any instrument
-  void onClockReset() {
-    stop();
-  }
-
-  /// called whenever the playhead is manually adjusted on any instrument
-  void onClockTimeChange() {
-    ruler.reposition();
-  }
-
-  void onKeySignatureChange() {}
 
   DAWTrack? getTrack(Gadget gadget) {
     for (DAWTrack track in tracks) {

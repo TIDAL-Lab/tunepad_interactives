@@ -56,12 +56,20 @@ export function showTracksDialog(trackList : any) {
             dialog.remove();
         }
     });
+    dialog.querySelector('.close-button')?.addEventListener('click', e => {
+        dialog.close();
+        dialog.remove();
+    });
     dialog.querySelector('.confirm-button')?.addEventListener('click', e => {
         dialog.close();
         dialog.remove();
     });
 
+
     const list = dialog.querySelector('.track-list') as HTMLUListElement;
+    const anchor = dialog.querySelector('.button-container') as HTMLElement;
+    const addButton = dialog.querySelector('.add-button') as HTMLButtonElement;
+
     trackList.forEach((track : TrackControls) => {
         const item = document.createElement('li');
         item.classList.add('track-item');
@@ -82,7 +90,7 @@ export function showTracksDialog(trackList : any) {
                 track.clips.classList.add('hidden');
             }
         });
-        list.append(item);
+        list.insertBefore(item, anchor);
     });
 }
 

@@ -43,6 +43,7 @@ export interface TunePadProject {
     get beatsPerMeasure() : number;
     get bpm() : number;
     get readonly() : boolean;
+    audio : TunePadAudio;
 }
 
 export interface MusicTrace {
@@ -80,9 +81,60 @@ export interface GrowableAudioBuffer {
 
 
 /**
+ * Clock subscribers receive events when clock properties change.
+ */
+interface ClockSubscriber {
+    onPlayStart?() : void;
+    onAllPause?() : void;
+    onClockReset() : void;
+    onClockTimeChange() : void;
+    onTempoChange() : void;
+    onKeyChange() : void;
+    onTimeSignatureChange() : void;
+}
+
+
+abstract class TunePadAudio {
+
+    abstract get bpm() : number;
+    abstract get meter() : string;
+    abstract get beatsPerMeasure() : number;
+    abstract get beatValue() : number;
+
+    /// current time of the audio context
+    get contextTime() { return this.context.currentTime; }
+
+    /// elapsed time in seconds since we last called play
+    abstract get time() : number;
+
+    /// elapsed time as hh:mm:ss string
+    abstract get timeString() : string;
+
+    /// elapsed time in beats
+    abstract get beats() : number;
+
+    /// underlying implementation uses the audio context timer
+    abstract context : AudioContext;
+
+    /// is the clock paused?
+    abstract get isPaused() : boolean;
+
+    abstract addSubscriber(subscriber : ClockSubscriber) : void;
+    abstract removeSubscriber(subscriber : ClockSubscriber) : void;
+    abstract isPlaying(subscriber : ClockSubscriber) : boolean;
+    abstract play(subscriber : ClockSubscriber) : void;
+    abstract pause(subscriber : ClockSubscriber) : void;
+    abstract stopAll() : void;
+    abstract setTime(elapsedBeats : number) : void;
+}
+
+
+
+
+/**
  * <track-workspace></track-workspace>
  */
-export class TrackWorkspace extends HTMLElement {
+export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     static readonly ELEMENT = "track-workspace";
 
@@ -92,9 +144,14 @@ export class TrackWorkspace extends HTMLElement {
     private observer : MutationObserver;
     private project : TunePadProject;
 
-    private ph = 4.0;
-    get playhead(): number { return this.ph; }
-    set playhead(p : number) { this.ph = p; }
+    get playhead(): number { return this.audio.beats; }
+    set playhead(p : number) { this.audio.setTime(Math.max(0.0, Math.min(p, this.maxBeats))); }
+
+    get audio() : TunePadAudio { return this.project.audio; }
+
+    get isPlaying(): boolean { return this.audio.isPlaying(this); }
+
+    get context(): AudioContext | undefined { return this.audio.context; }
 
     get readonly(): boolean { return this.project.readonly; }
 
@@ -112,6 +169,8 @@ export class TrackWorkspace extends HTMLElement {
 
     get pixelWidth() : number { return this.maxBeats * this.pixelsPerBeat; }
 
+    get tracks() { return this.root.querySelectorAll('track-body'); }
+
     /** STATE: zoom factor */
     get zoomFactor() : number { return this.attribToNum('zoom', 0.5); }
     set zoomFactor(z : number) {
@@ -119,6 +178,8 @@ export class TrackWorkspace extends HTMLElement {
         const zslider = this.root.querySelector('#zoom-level') as HTMLInputElement;
         zslider.value = `${Math.round(z * 10)}`;
     }
+
+    private ruler : TrackRuler;
 
 
     constructor() {
@@ -128,6 +189,7 @@ export class TrackWorkspace extends HTMLElement {
         this.root.innerHTML = html;
         this.observer = new MutationObserver(this.projectUpdated);
         this.project = document.querySelector('tunepad-project') as unknown as TunePadProject;
+        this.ruler = this.root.querySelector('track-ruler') as TrackRuler;
     }
 
 
@@ -162,26 +224,23 @@ export class TrackWorkspace extends HTMLElement {
         const zslider = this.root.querySelector('#zoom-level') as HTMLInputElement;
         zslider.addEventListener('input', e => { this.zoom(); });
 
-        const ruler = this.root.querySelector('track-ruler') as TrackRuler;
-        ruler.addEventListener('move', e => {
-            // this.pause();
+        this.ruler.addEventListener('move', e => {
+            this.pause();
             this.playhead = (e as CustomEvent).detail.value;
         });
 
-        ruler.addEventListener('scrub', e => {
+        this.ruler.addEventListener('scrub', e => {
             const delta = (e as CustomEvent).detail.value;
             this.playhead = Math.max(0, this.playhead + delta);
-            /*
-                this.pause();
-                if (context != null) {
-                    num duration = 0.2;
-                    if (duration > 0) {
-                        tracks.forEach((track) {
-                            track.scrubAudio(playhead, duration, context!.destination!);
-                        });
-                    }
+            this.pause();
+            if (this.context) {
+                const duration = 0.2;
+                if (duration > 0) {
+                    this.tracks.forEach((track) => {
+                        (track as TrackBody).scrubAudio(this.playhead, duration, this.context!.destination);
+                    });
                 }
-            */
+            }
         });
 
         this.root.querySelector('#daw')?.addEventListener('pointerdown', e => {
@@ -199,9 +258,26 @@ export class TrackWorkspace extends HTMLElement {
             const tracks = this.root.querySelector('#track-body-container');
             window.requestAnimationFrame(() => {
                 const bcr = tracks?.getBoundingClientRect();
-                if (bcr) ruler.scrollX = bcr.left;
+                if (bcr) this.ruler.scrollX = bcr.left;
             });
         }, { passive: true });
+
+
+        (this.project as unknown as HTMLElement).querySelector('tunepad-project-menu')?.addEventListener('action', e => {
+            const { action } = (e as CustomEvent).detail;
+            if (action === 'play') {
+                // important! prevent cells from playing as they usually would
+                e.stopImmediatePropagation();
+                this.play();
+            }
+            else if (action === 'pause') {
+                this.pause();
+            }
+            else if (action === 'stop') {
+                this.stop();
+                //this.audio.stopAll();
+            }
+        });
     }
 
 
@@ -211,9 +287,47 @@ export class TrackWorkspace extends HTMLElement {
 
     attributeChangedCallback(name : string, oldValue : string, newValue : string) {
         if (oldValue === newValue) return;
-        if (name === 'zoom') {
-            this.zoomFactor = (toNum(newValue, 0.5));
+        if (name === 'zoom') { this.zoomFactor = (toNum(newValue, 0.5)); }
+    }
+
+    play() {
+        if (!this.isPlaying && this.context) {
+            this.audio.play(this);
+            this.tracks.forEach(t => (t as TrackBody).play(this.context!.destination));
+            window.requestAnimationFrame(this.#cueAudio);
         }
+    }
+
+    pause() {
+        if (this.isPlaying) {
+            this.audio.pause(this);
+            this.tracks.forEach(t => (t as TrackBody).pause());
+        }
+    }
+
+    stop() {
+        this.pause();
+        this.ruler.reposition();
+        this.root.querySelector('.right-column')?.scrollTo(0, 0);
+    }
+
+    #cueAudio = (t : number) => {
+        if (this.isPlaying && this.context) {
+            this.ruler.reposition();
+            this.autoscroll();
+            this.tracks.forEach(t => (t as TrackBody).cueAudio(this.context!.destination!));
+            window.requestAnimationFrame(this.#cueAudio);
+            if (this.playhead >= this.maxBeats) {
+                this.pause();
+                this.playhead = this.maxBeats;
+            }
+        }
+    }
+
+    autoscroll() {
+        const container = this.root.querySelector('.right-column') as HTMLDivElement;
+        const bcr = container.getBoundingClientRect();
+        container.scrollTo(this.playhead * this.pixelsPerBeat - bcr.width * 0.5, 0);
     }
 
 
@@ -227,7 +341,6 @@ export class TrackWorkspace extends HTMLElement {
     private removeTrack(cell : Node) {
         const name = cell.nodeName.toLowerCase();
         if (name === 'tunepad-cell' || name === 'tunepad-sample') {
-            cell.removeEventListener('recompile', this.recompileEvent);
             const controls = this.root.querySelector(`track-controls[uuid="${(cell as HTMLElement).getAttribute('uuid')}"]`);
             const body = this.root.querySelector(`track-body[uuid="${(cell as HTMLElement).getAttribute('uuid')}"]`);
             controls?.remove();
@@ -250,8 +363,6 @@ export class TrackWorkspace extends HTMLElement {
 
             this.root.querySelector('#track-controls-container')?.append(controls);
             this.root.querySelector('#track-body-container')?.append(body);
-
-            cell.addEventListener('recompile', this.recompileEvent);
 
             controls.addEventListener('update', e => {
                 switch((e as CustomEvent).detail.action) {
@@ -351,6 +462,16 @@ export class TrackWorkspace extends HTMLElement {
     }
 
 
+    //------------------------------------------------------------------------
+    // PLAY CLOCK CALLBACKS -- ClockSubscriber Interface
+    //------------------------------------------------------------------------
+    onTempoChange() { this.stop(); }
+    onTimeSignatureChange() { this.stop(); }
+    onClockReset() { this.stop(); }
+    onClockTimeChange() { this.ruler.reposition(); }
+    onKeyChange() { }
+
+
     private emitUpdate(action : string, value : any = null) {
         this.dispatchEvent(new CustomEvent("update", {
             bubbles: false,
@@ -379,12 +500,6 @@ export class TrackWorkspace extends HTMLElement {
         return null;
     }
 
-    private recompileEvent : EventListener = (e :Event) => {
-        /*
-        console.log('recompile', (e as CustomEvent).detail);
-        console.log((e as CustomEvent).detail.trace.patch.instrument);
-        */
-    }
 
     private attribToNum(attrib : string, defValue : number) {
         if (this.hasAttribute(attrib)) {
@@ -393,162 +508,6 @@ export class TrackWorkspace extends HTMLElement {
             return defValue;
         }
     }
-
-
-/*
-        const instrument = (cell instanceof TunePadCell) ? cell.instrument : 'sound';
-
-        const li = document.createElement('li');
-        li.classList.add('item', instrument);
-        li.setAttribute('data-cell', `${cell.getAttribute('uuid')}`);
-
-        const icon = document.createElement('div');
-        icon.classList.add('icon');
-        icon.setAttribute('draggable', 'false'); //iOS specific, suppresses drag preview image
-
-        const name = document.createElement('input');
-        name.classList.add('name');
-        name.setAttribute('spellcheck', 'false');
-        name.value = cell.getAttribute('name') || '[untitled]';
-        if (cell instanceof TunePadCell) {
-            name.addEventListener('blur', e => setName(name.value));
-            name.addEventListener('keypress', e => { if (e.key === "Enter") name.blur() });
-            name.addEventListener('pointerdown', e => { e.stopImmediatePropagation(); });
-        } else {
-            name.readOnly = true;
-        }
-
-        // prevent iOS from showing a drag preview image when (accidentally) dragging the name
-        name.addEventListener('touchstart', (e) => {
-            if (this.isReorderMode) e.preventDefault();
-        }, { passive: false });
-
-        li.append(icon, name);
-        this.menu.append(li);
-        if (cell.classList.contains('active')) {
-            li.classList.add('active');
-        }
-
-        //-------------------------------------------------------------------
-        // on pointer down we select the given cell
-        //-------------------------------------------------------------------
-        const DRAG_THRESHOLD = 5; // px
-        let isDragging = false;
-        let startY = 0;
-        let spacer : HTMLElement | undefined;
-
-        li.addEventListener('pointerdown', (e) => {
-            if(e.pointerType === 'mouse' && e.button !== 0) return;
-
-            isDragging = true;
-            startY = e.clientY;// - li.offsetTop;
-
-            // only capture pointer when in reorder mode
-            if(this.isReorderMode) {
-                li.setPointerCapture(e.pointerId);
-            }
-
-            document.querySelectorAll('tunepad-cell, tunepad-sample').forEach(c => c.classList.remove('active'));
-            this.root.querySelectorAll('li').forEach(c => c.classList.remove('active'));
-            cell.classList.add('active');
-            li.classList.add('active');
-            //cell.recompile(true);
-        });
-
-        //-------------------------------------------------------------------
-        // on pointer drag see if there has been enough of a vertical change to reorder
-        //-------------------------------------------------------------------
-        li.addEventListener('pointermove', (e) => {
-            if (!isDragging || !this.isReorderMode) return;
-
-            e.preventDefault();
-            e.stopPropagation();
-
-            const deltaY = e.clientY - startY;
-            const torn = li.classList.contains('dragging');
-
-            if (Math.abs(deltaY) > DRAG_THRESHOLD && !torn) {
-                li.classList.add('dragging');
-                spacer = document.createElement('li');
-                spacer.classList.add('spacer');
-                li.after(spacer);
-            }
-
-            if (torn && spacer) {
-                const y = e.clientY;
-                li.style.top = `${y - 100}px`;
-                this.menu.childNodes.forEach(node => {
-                    const child = node as HTMLElement;
-                    if (child.classList.contains('item')) {
-                        const rect = child.getBoundingClientRect();
-                        if (child === this.menu.childNodes[0] && y < rect.top + 20) {
-                            spacer?.remove();
-                            child.before(spacer!);
-                        }
-                        else if (y > rect.top + rect.height / 2 && y < rect.bottom) {
-                            spacer?.remove();
-                            child.after(spacer!);
-                        }
-                    }
-                })
-            }
-        }, { passive: false }); // passive = false for iOS
-
-
-        li.addEventListener('pointerup', (e) => {
-            const wasReOrdering = li.classList.contains('dragging');
-            const wasTap = isDragging && !wasReOrdering && !this.isReorderMode;
-
-            if(li.hasPointerCapture(e.pointerId)) li.releasePointerCapture(e.pointerId);
-
-            isDragging = false;
-            li.classList.remove('dragging');
-            spacer?.replaceWith(li);
-            spacer?.remove();
-            spacer = undefined;
-
-            if(wasReOrdering){
-                this.emitReorderEvent(`${li.getAttribute('data-cell')}`);
-            } else if(wasTap) {
-                cell.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-        });
-
-        li.addEventListener('pointercancel', (e) => {
-            isDragging = false;
-            li.classList.remove('dragging');
-            spacer?.replaceWith(li);
-            spacer?.remove();
-            spacer = undefined;
-        })
-
-        li.addEventListener('contextmenu', (e) => {
-           e.preventDefault();
-        });
-
-        // touch start and touch move prevent iOS/iPadOS specific UI elements from showing up during dragging-to-reorder
-        li.addEventListener('touchstart', (e) => {
-            if (this.isReorderMode) e.preventDefault();
-        }, { passive: false });
-
-        li.addEventListener('touchmove', (e) => {
-            if (this.isReorderMode) e.preventDefault();
-        }, { passive: false });
-        */
-
-/*
-    private async waitForWindowLoad() : Promise<void> {
-        return new Promise((resolve) => {
-            if (document.readyState === 'complete') {
-                resolve();
-            } else {
-                window.addEventListener('load', () => {
-                    resolve();
-                });
-            }
-        });
-    }
-*/
 }
 
 /**

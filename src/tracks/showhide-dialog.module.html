@@ -36,7 +36,17 @@ dialog button.confirm-button {
     bottom: 1.5rem;
 }
 
-dialog button.confirm-button:hover {
+dialog button.add-button {
+    border: none;
+    outline: none;
+    background: #408eaf;
+    color: white;
+    padding: 0.5rem 2rem;
+    border-radius: 5px;
+    margin-top: 1rem;
+}
+
+dialog button.confirm-button:hover, dialog button.add-button:hover {
     opacity: 0.8;
 }
 
@@ -117,12 +127,29 @@ dialog h1 {
     height: 1.5em;
 }
 
+.close-button {
+    border: none;
+    outline: none;
+    background-color: transparent;
+    position: absolute;
+    top: 0;
+    right: 1rem;
+    width: 2.25rem;
+}
+.close-button:hover {
+    opacity: 0.65;
+}
+.close-button:active {
+    opacity: 0.85;
+}
 </style>
 <div class="track-selector">
     <button class="close-button"><tunepad-icon icon="cross-circle"></tunepad-icon></button>
     <h1>Show / Hide Tracks</h1>
     <ul class="track-list">
-
+        <li class="button-container">
+            <button class="add-button">Add Track</button>
+        </li>
     </ul>
     <button class="confirm-button">OK</button>
 </div>

@@ -69,7 +69,7 @@ export class TrackRuler extends HTMLElement {
     }
 
 
-    private reposition() {
+    reposition() {
         const left = this.workspace.playhead * this.workspace.pixelsPerBeat - 7;
         this.shuttle.style.left = `${left}px`;
         this.playline.style.left = `${left + 7}px`;

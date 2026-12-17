@@ -454,6 +454,8 @@ export class TrackBody extends HTMLElement {
 
     get workspace(): TrackWorkspace { return this.controls.workspace; }
 
+    get bpm(): number { return this.workspace.bpm; }
+
     get pixelsPerBeat(): number { return this.workspace.pixelsPerBeat; }
 
     get maxBeats(): number { return this.workspace.maxBeats; }
@@ -473,6 +475,8 @@ export class TrackBody extends HTMLElement {
 
     get playhead() : number { return this.workspace.playhead; }
 
+    get isLoaded() : boolean { return this.buffer !== undefined; }
+
     /** audio buffer for playback */
     buffer? : GrowableAudioBuffer;
 
@@ -488,6 +492,13 @@ export class TrackBody extends HTMLElement {
     /** STATE hidden */
     get hidden(): boolean { return this.controls.hidden; }
     get visible(): boolean { return !this.hidden; }
+
+    get muteNode() : GainNode | undefined { return this.controls.muteNode; }
+    get gainNode() : GainNode | undefined { return this.controls.gainNode; }
+    get panNode() : StereoPannerNode | undefined { return this.controls.panNode; }
+
+    get gain(): number { return this.controls.gain; }
+    get pan(): number { return this.controls.pan; }
 
 
     private _loaded = false; // used to prevent multiple connectedCallbacks on reordering
@@ -518,6 +529,44 @@ export class TrackBody extends HTMLElement {
     disconnectedCallback() { }
     attributeChangedCallback(name : string, oldValue : string, newValue : string) { }
 
+
+
+    play(dest : AudioNode) {
+        if (this.hidden) return;
+        this.controls.muteNode = new GainNode(dest.context!);
+        this.controls.gainNode = new GainNode(dest.context!);
+        this.controls.panNode = new StereoPannerNode(dest.context!);
+
+        this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
+        this.gainNode?.gain?.setValueAtTime(this.gain * 0.85, 0);
+        this.panNode?.pan?.setValueAtTime(this.pan, 0);
+
+        this.panNode?.connect(this.gainNode!);
+        this.gainNode?.connect(this.muteNode!);
+        this.muteNode?.connect(dest);
+        this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).cueAudio(this.panNode!));
+    }
+
+    pause() {
+        this.gainNode?.disconnect();
+        this.muteNode?.disconnect();
+        this.panNode?.disconnect();
+        this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).pause());
+    }
+
+    cueAudio(dest : AudioNode) {
+        if (!this.hidden && this.panNode) {
+            this.querySelectorAll('track-clip').forEach(c => (c as TrackClip).cueAudio(this.panNode!));
+        }
+    }
+
+    scrubAudio(start : number, duration : number, dest : AudioNode) {
+        if (!this.silenced && !this.hidden) {
+            this.querySelectorAll('track-clip').forEach(c => {
+                (c as TrackClip).scrubAudio(start, duration, dest);
+            });
+        }
+    }
 
     async redraw(trace : MusicTrace | null = null) {
         if (trace) {
@@ -621,7 +670,6 @@ class DAWTrack {
   bool get isLoaded => _loaded;
 
 
-
   DAWTrack(this.gadget, this.workspace, Map data) {
     this.order = toInt(data['order'], 0);
     this.name = toStr(data['name'], gadget.name);
@@ -668,32 +716,6 @@ class DAWTrack {
     redraw();
   }
 
-  void play(AudioNode dest) {
-    if (hidden) return;
-    muteNode = GainNode(dest.context!);
-    gainNode = GainNode(dest.context!);
-    panNode = StereoPannerNode(dest.context!);
-
-    muteNode?.gain?.setValueAtTime(silenced ? 0 : 1, 0);
-    gainNode?.gain?.setValueAtTime(dBToGain(gain) * 0.85, 0);
-    panNode?.pan?.setValueAtTime(pan, 0);
-
-    panNode?.connectNode(gainNode!);
-    gainNode?.connectNode(muteNode!);
-    muteNode?.connectNode(dest);
-    clips.forEach((c) {
-      c.play(panNode!);
-    });
-  }
-
-  void pause() {
-    gainNode?.disconnect();
-    panNode?.disconnect();
-    muteNode?.disconnect();
-    clips.forEach((c) {
-      c.pause();
-    });
-  }
 
   void exportAudio(AudioNode dest) {
     if (hidden) return;
@@ -713,15 +735,6 @@ class DAWTrack {
     });
   }
 
-  void animate(AudioNode dest) {
-    if (!hidden && panNode != null && gainNode != null) {
-      clips.forEach((c) {
-        c.animate(panNode!);
-      });
-    }
-  }
-
-
 
   void onGadgetUpdate(Gadget updated) {
     this.name = toStr(updated.name, name);
@@ -734,14 +747,6 @@ class DAWTrack {
     bool voiceChange = gadget.patchId != updated.patchId;
     this.gadget = updated;
     if (codeChange || voiceChange) _loadAudio(voiceChange);
-  }
-
-  void scrubAudio(num start, num duration, AudioNode dest) {
-    if (!mute && !hidden) {
-      for (DAWClip clip in clips) {
-        clip.scrubAudio(start, duration, dest);
-      }
-    }
   }
 
 
