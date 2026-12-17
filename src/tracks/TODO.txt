@@ -1,10 +1,6 @@
-0.  Load / unload DAW or visible / hidden
 1.  Rig add track button
 2.  cell editing
-3.  big indicator of playhead location
-4.  playhead location off by a few pixels
-4.  Support audio playback
-6.  Total beat duration in project menu bar
+3.  Total beat duration in project menu bar
 
 TrackControls register / unregister global event listeners
 

@@ -143,6 +143,8 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
     private root : ShadowRoot;
     private observer : MutationObserver;
     private project : TunePadProject;
+    private ruler : TrackRuler;
+
 
     get playhead(): number { return this.audio.beats; }
     set playhead(p : number) { this.audio.setTime(Math.max(0.0, Math.min(p, this.maxBeats))); }
@@ -150,6 +152,8 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
     get audio() : TunePadAudio { return this.project.audio; }
 
     get isPlaying(): boolean { return this.audio.isPlaying(this); }
+
+    get isVisible(): boolean { return this.getAttribute('hidden') !== 'true'; }
 
     get context(): AudioContext | undefined { return this.audio.context; }
 
@@ -180,8 +184,6 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
         const zslider = this.root.querySelector('#zoom-level') as HTMLInputElement;
         zslider.value = `${Math.round(z * 10)}`;
     }
-
-    private ruler : TrackRuler;
 
 
     constructor() {
@@ -218,8 +220,7 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
     }
 
 
-
-    async connectedCallback() {
+    connectedCallback() {
         const project = this.root.host.parentElement as HTMLElement;
         this.observer.observe(project, { childList: true, subtree: true, attributes: true });
 
@@ -264,12 +265,63 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
             });
         }, { passive: true });
 
+        const projectMenu = document.querySelector('tunepad-project-menu');
+        projectMenu?.addEventListener('action', this.#menuEvents);
+    }
 
-        (this.project as unknown as HTMLElement).querySelector('tunepad-project-menu')?.addEventListener('action', e => {
+
+    disconnectedCallback() {
+        this.observer.disconnect();
+        const projectMenu = document.querySelector('tunepad-project-menu');
+        projectMenu?.removeEventListener('action', this.#menuEvents);
+    }
+
+
+    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
+        if (oldValue === newValue) return;
+        if (name === 'zoom') { this.zoomFactor = (toNum(newValue, 0.5)); }
+    }
+
+
+    private play() {
+        if (!this.isPlaying && this.isVisible && this.context) {
+            this.audio.play(this);
+            this.tracks.forEach(t => (t as TrackBody).play(this.context!.destination));
+            window.requestAnimationFrame(this.cueAudio);
+        }
+    }
+
+    private pause() {
+        if (this.isPlaying) {
+            this.audio.pause(this);
+            this.tracks.forEach(t => (t as TrackBody).pause());
+        }
+    }
+
+    private stop() {
+        this.pause();
+        this.ruler.reposition();
+        this.root.querySelector('.right-column')?.scrollTo(0, 0);
+    }
+
+    private cueAudio = (t : number) => {
+        if (this.isPlaying && this.context) {
+            this.ruler.reposition();
+            this.autoscroll();
+            this.tracks.forEach(t => (t as TrackBody).cueAudio(this.context!.destination!));
+            window.requestAnimationFrame(this.cueAudio);
+            if (this.playhead >= this.maxBeats) {
+                this.pause();
+                this.playhead = this.maxBeats;
+            }
+        }
+    }
+
+    #menuEvents = (e : Event) => {
+        if (this.isVisible) {
             const { action } = (e as CustomEvent).detail;
             if (action === 'play') {
-                // important! prevent cells from playing as they usually would
-                e.stopImmediatePropagation();
+                e.stopImmediatePropagation(); // important! prevent cells from playing as they usually would
                 this.play();
             }
             else if (action === 'pause') {
@@ -279,54 +331,10 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
                 this.stop();
                 //this.audio.stopAll();
             }
-        });
-    }
-
-
-    disconnectedCallback() {
-        this.observer.disconnect();
-    }
-
-    attributeChangedCallback(name : string, oldValue : string, newValue : string) {
-        if (oldValue === newValue) return;
-        if (name === 'zoom') { this.zoomFactor = (toNum(newValue, 0.5)); }
-    }
-
-    play() {
-        if (!this.isPlaying && this.context) {
-            this.audio.play(this);
-            this.tracks.forEach(t => (t as TrackBody).play(this.context!.destination));
-            window.requestAnimationFrame(this.#cueAudio);
         }
-    }
+    };
 
-    pause() {
-        if (this.isPlaying) {
-            this.audio.pause(this);
-            this.tracks.forEach(t => (t as TrackBody).pause());
-        }
-    }
-
-    stop() {
-        this.pause();
-        this.ruler.reposition();
-        this.root.querySelector('.right-column')?.scrollTo(0, 0);
-    }
-
-    #cueAudio = (t : number) => {
-        if (this.isPlaying && this.context) {
-            this.ruler.reposition();
-            this.autoscroll();
-            this.tracks.forEach(t => (t as TrackBody).cueAudio(this.context!.destination!));
-            window.requestAnimationFrame(this.#cueAudio);
-            if (this.playhead >= this.maxBeats) {
-                this.pause();
-                this.playhead = this.maxBeats;
-            }
-        }
-    }
-
-    autoscroll() {
+    private autoscroll() {
         const container = this.root.querySelector('.right-column') as HTMLDivElement;
         const bcr = container.getBoundingClientRect();
         container.scrollTo(this.playhead * this.pixelsPerBeat - bcr.width * 0.5, 0);

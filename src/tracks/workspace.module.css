@@ -17,6 +17,10 @@
     overscroll-behavior-x: none;
 }
 
+:host([hidden="true"]) #daw {
+    display: none;
+}
+
 .no-tracks {
     display: none;
 }
