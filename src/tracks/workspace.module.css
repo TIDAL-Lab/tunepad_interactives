@@ -13,7 +13,7 @@
     margin: 0;
 
     display: grid;
-    grid-template-columns: calc(260px + 1rem) 1fr;
+    grid-template-columns: calc(280px + 1rem) 1fr;
     overscroll-behavior-x: none;
 }
 
@@ -29,7 +29,7 @@
 .track-button-wrapper {
     position: fixed;
     background-color: var(--daw-bg-color);
-    width: calc(260px + 1rem);
+    width: calc(280px + 1rem);
     padding: 1rem 0.5rem 0.5rem 1rem;
     z-index: 100;
 }
@@ -65,7 +65,7 @@ track-ruler {
 
 track-controls {
     display: block;
-    width: calc(260px - 0.5rem);
+    width: calc(280px - 0.5rem);
     height: 3rem;
     margin: 0 0 0.75rem 1rem;
 }

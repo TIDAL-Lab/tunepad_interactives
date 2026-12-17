@@ -93,9 +93,15 @@ export class TrackControls extends HTMLElement {
 
     /** gain setting from dial */
     get gain() {
-        const v = toNum(this.root.querySelector('#vol-dial')?.getAttribute('value'), 0.8);
-        return v;
+        return this.volume / 100.0;
+        //return toNum(this.root.querySelector('#vol-dial')?.getAttribute('value'), 0.8);
         //return Math.max(-100, valueTodB(v));
+    }
+
+    /** volume slider setting (0 - 100) */
+    get volume() : number {
+        const slider = this.root.querySelector('#volume') as HTMLInputElement;
+        return toNum(slider.value, 85)
     }
 
     /** audio chain for this track */
@@ -281,6 +287,12 @@ export class TrackControls extends HTMLElement {
             if (!this.readonly) this.emitUpdate('gain', this.gain);
         });
         */
+
+        // ----------- VOLUME SLIDER -----------
+        this.root.querySelector('#volume')?.addEventListener('input', e => {
+            const now = this.workspace.contextTime;
+            this.gainNode?.gain.linearRampToValueAtTime(this.gain, now + 0.01);
+        });
 
 
         // ---------- REORDER ----------
@@ -519,6 +531,7 @@ export class TrackBody extends HTMLElement {
 
 
         // --------- DEFAULT CLIP ------------
+        // FIXME
         // create a default track-clip: eventually only do this once when the cell is created?
         (this.cell as unknown as HTMLElement).addEventListener('recompile', e => {
             this.hideLoader();
@@ -530,7 +543,6 @@ export class TrackBody extends HTMLElement {
     attributeChangedCallback(name : string, oldValue : string, newValue : string) { }
 
 
-
     play(dest : AudioNode) {
         if (this.hidden) return;
         this.controls.muteNode = new GainNode(dest.context!);
@@ -538,7 +550,7 @@ export class TrackBody extends HTMLElement {
         this.controls.panNode = new StereoPannerNode(dest.context!);
 
         this.muteNode?.gain?.setValueAtTime(this.silenced ? 0 : 1, 0);
-        this.gainNode?.gain?.setValueAtTime(this.gain * 0.85, 0);
+        this.gainNode?.gain?.setValueAtTime(this.gain, 0);
         this.panNode?.pan?.setValueAtTime(this.pan, 0);
 
         this.panNode?.connect(this.gainNode!);

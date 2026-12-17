@@ -153,6 +153,8 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
 
     get context(): AudioContext | undefined { return this.audio.context; }
 
+    get contextTime(): number { return this.audio.contextTime; }
+
     get readonly(): boolean { return this.project.readonly; }
 
     get pixelsPerBeat(): number { return Math.round(8 + this.zoomFactor * 100); }
