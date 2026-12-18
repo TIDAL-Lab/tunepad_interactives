@@ -1,4 +1,4 @@
-#daw {
+.daw-wrapper {
     --piano-color: #2f9aef;
     --guitar-color: #f0c229;
     --marimba-color: #f6843f;
@@ -11,13 +11,16 @@
     font-size: 13px;
     padding: 0;
     margin: 0;
+    position: relative;
+}
 
+#daw {
     display: grid;
     grid-template-columns: calc(280px + 1rem) 1fr;
     overscroll-behavior-x: none;
 }
 
-:host([hidden="true"]) #daw {
+:host([hidden="true"]) .daw-wrapper {
     display: none;
 }
 
@@ -119,10 +122,6 @@ track-body.dragging, track-controls.dragging {
     border-radius: 5px;
 }
 
-:host(.editing) #daw {
-    opacity: 0.3;
-}
-
 .shuttle {
     position: absolute;
     width: 16px;
@@ -217,3 +216,19 @@ track-body.dragging, track-controls.dragging {
 #zoom-level {
     width: 7em;
 }
+
+#edit-overlay {
+    background-color: #fffc;
+    position: absolute;
+    top: 2px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: none;
+    z-index: 10000;
+}
+:host(.editing) #edit-overlay {
+    display: block;
+}
+
+

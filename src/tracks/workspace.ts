@@ -486,8 +486,15 @@ export class TrackWorkspace extends HTMLElement implements ClockSubscriber {
     //------------------------------------------------------------------------
     // PLAY CLOCK CALLBACKS -- ClockSubscriber Interface
     //------------------------------------------------------------------------
-    onTempoChange() { this.stop(); }
-    onTimeSignatureChange() { this.stop(); }
+    onTempoChange() {
+        this.stop();
+        this.tracks.forEach(t => (t as TrackBody).reload());
+    }
+    onTimeSignatureChange() {
+        this.stop();
+        this.tracks.forEach(track => (track as TrackBody).resize());
+        this.ruler.redraw();
+    }
     onClockReset() { this.stop(); }
     onClockTimeChange() { this.ruler.reposition(); }
     onKeyChange() { }
