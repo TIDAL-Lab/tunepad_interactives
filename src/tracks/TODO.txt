@@ -1,9 +1,9 @@
 2. cell editing
-3. test time signature change
-4. test bars change
-
-Merge into tunepad_core:
-* Rig add track button
+3. Merge into tunepad_core:
+4. Rig add track button
+5. TunePad icon gets squished in full responsive view
+6. Responsive project menu layout
+7. Test project menu dialogs
 
 Merge into District65
 * Save / restore
