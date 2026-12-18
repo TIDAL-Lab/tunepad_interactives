@@ -28,24 +28,26 @@ body {
     margin: 3.3rem 0;
 }
 
+tunepad-cell {
+    display: block;
+    max-width: 750px;
+}
+tunepad-cell[hidden="true"] {
+    display: none;
+}
+
 tunepad-cell.popup {
     display: block;
-    padding: 4rem 6rem;
     position: absolute;
-    top: 3rem;
-    left: 5rem;
-    width: calc(100vw - 22rem);
-    height: calc(100vh - 14rem);
-    z-index: 100;
+    inset: 3rem;
+    place-self: center;
+    z-index: 10000;
     touch-action: none;
-    background-color: #fff;
-    box-shadow: 5px 5px 10px #0004;
-    border-radius: 20px;
-    max-width: 700px;
+    margin: 5rem auto;
 }
 
 tunepad-cell-list {
-    display: none;
+    display: block;
     margin: 6rem;
 }
     </style>
@@ -56,7 +58,7 @@ tunepad-cell-list {
 
 <tunepad-project-menu></tunepad-project-menu>
 
-<track-workspace></track-workspace>
+<track-workspace hidden="true"></track-workspace>
 <tunepad-cell-list>
 
 <tunepad-cell name="chords" uuid="chords" timeline="waveform" theme="light" class="tracks music" patch="rhodes" autocompile="false">
