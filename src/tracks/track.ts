@@ -154,13 +154,6 @@ export class TrackControls extends HTMLElement {
                     this.clips.addNewClip(this.workspace.playhead);
                     break;
 
-                case 'edit-cell':
-                    this.workspace.classList.add('editing');
-                    (this.cell as unknown as HTMLElement).classList.add('popup');
-                    (this.cell as unknown as HTMLElement).setAttribute('track-color', this.color);
-                    this.cell.recompile();
-                    break;
-
                 case 'hide-track':
                     this.hidden = true;
                     this.emitUpdate('hide');
@@ -212,6 +205,14 @@ export class TrackControls extends HTMLElement {
                 this.solo = !this.solo;
                 this.emitUpdate(this.solo ? 'solo' : 'unsolo');
             }
+        });
+
+        // --------- EDIT BUTTON ------------
+        this.root.querySelector('.track-edit-button')?.addEventListener('click', e => {
+            this.workspace.classList.add('editing');
+            (this.cell as unknown as HTMLElement).classList.add('popup');
+            (this.cell as unknown as HTMLElement).removeAttribute('hidden');
+            this.cell.recompile();
         });
 
         // --------- CELL NAME ------------
